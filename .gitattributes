@@ -1,2 +1,3 @@
 Linkgent.cmd text eol=crlf
 Linkgent.command text eol=lf
+Stop-Linkgent.cmd text eol=crlf

@@ -56,6 +56,7 @@ def parser():
         return sub
 
     ui = cmd(top, "studio")
+    ui.add_argument("--stop", action="store_true", help="Stop the local workbench and its active jobs")
     ui.add_argument(
         "--no-open", action="store_true", help="Print the private launch URL without opening a browser"
     )
@@ -146,14 +147,16 @@ def main(argv=None):
         if cmd == "_serve":
             ipc.serve(root)
             return 0
-        if cmd == "studio":
+        if cmd == "studio" and args["stop"]:
+            result = ipc.stop_daemon(root)
+        elif cmd == "studio":
             try:
                 result = ipc.control(root, "studio-open", {})
             except Problem as exc:
                 if exc.code in ("INVALID_REQUEST", "UNKNOWN_COMMAND"):
                     raise Problem(
                         "OLD_DAEMON",
-                        "Finish active tasks, then restart your computer or stop the previous Linkgent daemon and reopen the launcher.",
+                        "Finish active tasks, run studio --stop, then reopen the launcher.",
                     ) from None
                 raise
             if not args["no_open"] and webbrowser.open_new_tab(result["url"]):

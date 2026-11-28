@@ -24,6 +24,7 @@ set "LG_UV_HASH=f223bcd3fa010174ffeeb885cc1d5334bb81388640c65baa5b8b42b47017337e
 :bootstrap
 set "LG_RUNTIME=%LOCALAPPDATA%\Linkgent\runtime"
 set "LG_UV=%LG_RUNTIME%\uv-0.13.10-%LG_TARGET%.exe"
+if /i "%~1"=="--stop" if not exist "%LG_UV%" goto stop_no_runtime
 if not exist "%LG_RUNTIME%" mkdir "%LG_RUNTIME%"
 if exist "%LG_UV%" goto managed
 echo Preparing Linkgent's private Python runtime (first launch only)... 1>&2
@@ -35,6 +36,7 @@ set "UV_CACHE_DIR=%LG_RUNTIME%\cache"
 set "UV_NO_CONFIG=1"
 "%LG_UV%" python find --managed-python 3.12 >nul 2>nul
 if not errorlevel 1 goto run_managed
+if /i "%~1"=="--stop" goto stop_no_runtime
 "%LG_UV%" python install --no-bin --no-registry 3.12
 if errorlevel 1 goto failed
 :run_managed
@@ -49,6 +51,10 @@ exit /b 0
 py -3 -I "%LG_ROOT%linkgent\entry.py" studio %*
 if errorlevel 1 goto failed
 exit /b 0
+:stop_no_runtime
+echo Could not find the local Python runtime used by Linkgent.
+pause
+exit /b 1
 :failed
 echo Could not start Linkgent. Check the message above or install Python 3.11+ and reopen.
 pause

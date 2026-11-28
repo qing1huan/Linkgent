@@ -22,6 +22,7 @@ esac
 umask 077
 if [ "$(uname -s)" = Darwin ]; then lg_runtime="$HOME/Library/Application Support/Linkgent/runtime"; else lg_runtime="${XDG_DATA_HOME:-$HOME/.local/share}/linkgent/runtime"; fi
 lg_uv="$lg_runtime/uv-0.13.10-$lg_target"
+if [ "${1-}" = --stop ] && [ ! -x "$lg_uv" ]; then echo "Cannot find the local Python runtime used by Linkgent." >&2; exit 1; fi
 mkdir -p "$lg_runtime"
 if [ ! -x "$lg_uv" ]; then
     echo "Preparing Linkgent's private Python runtime (first launch only)..." >&2
@@ -39,6 +40,7 @@ if [ ! -x "$lg_uv" ]; then
 fi
 export UV_PYTHON_INSTALL_DIR="$lg_runtime/python" UV_CACHE_DIR="$lg_runtime/cache" UV_NO_CONFIG=1
 if ! lg_python=$("$lg_uv" python find --managed-python 3.12 2>/dev/null); then
+    if [ "${1-}" = --stop ]; then echo "Cannot find the local Python runtime used by Linkgent." >&2; exit 1; fi
     "$lg_uv" python install --no-bin --no-registry 3.12
     lg_python=$("$lg_uv" python find --managed-python 3.12)
 fi

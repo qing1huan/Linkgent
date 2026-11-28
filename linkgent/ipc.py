@@ -128,6 +128,27 @@ def control(root, cmd, args):
     raise Problem("DAEMON_UNAVAILABLE", "Could not start the local daemon")
 
 
+def stop_daemon(root):
+    """Stop this data directory through its authenticated IPC endpoint, including legacy daemons."""
+    if not (root / "control.key").is_file():
+        return {"stopped": True}
+    try:
+        control(root, "_shutdown", {})
+    except Problem as exc:
+        if exc.code != "DAEMON_OFFLINE":
+            raise
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        try:
+            with singleton(root):
+                return {"stopped": True}
+        except Problem as exc:
+            if exc.code != "DAEMON_ACTIVE":
+                raise
+            time.sleep(0.1)
+    raise Problem("DAEMON_TIMEOUT", "The local workbench is still shutting down")
+
+
 def serve(root):
     root = private_dir(root.resolve())
     os.umask(0o077)

@@ -5,7 +5,6 @@ import json
 import os
 import socket
 import subprocess
-import sys
 import tempfile
 import time
 import urllib.parse
@@ -74,14 +73,16 @@ def smoke(private_python=False):
                 state = json.load(reply)["result"]
             assert state["version"] == "0.2.1" and state["recent"] == []
         finally:
-            subprocess.run(
-                [sys.executable, "-I", str(ROOT / "linkgent/entry.py"), "_shutdown", "--json"],
-                env=env,
-                cwd=ROOT,
-                check=True,
-                capture_output=True,
-                timeout=15,
+            stopper = (
+                ["cmd.exe", "/d", "/c", "Stop-Linkgent.cmd"]
+                if os.name == "nt"
+                else [str(ROOT / "Linkgent.command"), "--stop"]
             )
+            for _ in range(2):
+                stopped = subprocess.run(
+                    [*stopper, "--json"], env=env, cwd=ROOT, check=True, capture_output=True, timeout=35
+                )
+                assert json.loads(stopped.stdout)["result"]["stopped"]
             deadline = time.monotonic() + 8
             while time.monotonic() < deadline:
                 try:
