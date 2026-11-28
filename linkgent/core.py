@@ -392,6 +392,7 @@ class Core:
                 lambda k, d: self.notices.put((t["id"], rid, k, d)),
                 exe=exe,
                 handoff_after_edit=a.get("handoffAfterEdit", False),
+                model=t.get("model"),
             )
             try:
                 session_info = session.start()

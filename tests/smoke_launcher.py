@@ -54,7 +54,7 @@ def smoke(private_python=False):
             origin = target.scheme + "://" + target.netloc
             token = urllib.parse.parse_qs(target.fragment)["session"][0]
             for path, expected in [
-                ("/", "开始新的工作".encode()),
+                ("/", "今天想聊什么".encode()),
                 ("/app.js", b"chat/send"),
                 ("/app.css", b".composer"),
             ]:
@@ -71,7 +71,7 @@ def smoke(private_python=False):
             )
             with urllib.request.urlopen(request, timeout=8) as reply:
                 state = json.load(reply)["result"]
-            assert state["version"] == "0.2.1" and state["recent"] == []
+            assert state["version"] == "0.3.0" and state["recent"] == []
         finally:
             stopper = (
                 ["cmd.exe", "/d", "/c", "Stop-Linkgent.cmd"]

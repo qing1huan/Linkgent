@@ -2,8 +2,8 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
     <title>Linkgent · 本地工作台</title>
     <link rel="stylesheet" href="/app.css" />
     <script defer src="/app.js"></script>
@@ -11,7 +11,7 @@
   <body>
     <aside class="sidebar" id="sidebar" aria-label="侧边栏">
       <a class="brand" href="#home" aria-label="Linkgent 首页"
-        ><i class="brand-mark" aria-hidden="true"></i>Linkgent</a
+        ><i class="app-mark" aria-hidden="true"></i>Linkgent</a
       >
       <button class="new-work" id="newWork"><span aria-hidden="true">＋</span> 新建会话</button>
       <nav aria-label="工作台导航">
@@ -26,103 +26,147 @@
         <h2>最近会话</h2>
         <div id="recentList"></div>
       </div>
-      <div class="sidebar-bottom">
-        <i class="local-mark" aria-hidden="true"></i>
-        <div><b>本地工作区</b><small id="version">Linkgent</small></div>
+      <div class="sidebar-foot">
+        <section class="provider-dock" aria-label="执行端连接">
+          <div class="section-line">
+            <h2>执行端</h2>
+            <button class="text-btn" id="manageAccounts">管理</button>
+          </div>
+          <button id="quickCodex" class="provider-row">
+            <i class="badge-icon codex-icon" aria-hidden="true">›_</i><strong>ChatGPT</strong
+            ><em id="miniCodex" class="pill">检测中</em>
+          </button>
+          <button id="quickAg" class="provider-row">
+            <i class="badge-icon ag-icon" aria-hidden="true">∧</i><strong>Antigravity</strong
+            ><em id="miniAg" class="pill">检测中</em>
+          </button>
+        </section>
+        <div class="sidebar-bottom">
+          <i class="local-mark" aria-hidden="true"></i><span>本地工作区</span
+          ><small id="version">Linkgent</small>
+        </div>
       </div>
     </aside>
     <button type="button" id="menuBackdrop" aria-label="关闭菜单" hidden></button>
     <main>
       <header class="topbar">
         <div class="breadcrumbs">
-          <button id="menu" aria-label="打开菜单" aria-controls="sidebar" aria-expanded="false">☰</button
-          ><span>Linkgent</span><i>/</i><b id="crumb">工作台</b>
+          <button id="menu" aria-label="打开菜单" aria-controls="sidebar" aria-expanded="false">
+            <i class="menu-lines" aria-hidden="true"></i></button
+          ><i class="view-icon" aria-hidden="true"></i><b id="crumb">新对话</b>
         </div>
         <span class="connection" id="serverStatus" role="status"><i></i>连接中</span>
       </header>
       <div class="content">
         <section id="home" class="screen" aria-label="对话工作区">
-          <div id="welcome" class="page-heading">
-            <h1>开始新的工作</h1>
-            <p>在本机与 Agent 对话，或让它们接续一项仓库任务。</p>
+          <div id="welcome" class="welcome">
+            <i class="app-mark hero-mark" aria-hidden="true"></i>
+            <h1 id="welcomeTitle">今天想聊什么？</h1>
           </div>
-          <div id="chatHeading" class="page-heading" hidden>
-            <p class="overline">CHATGPT · CODEX</p>
-            <h1 id="chatTitle">对话</h1>
+          <h1 id="chatHeading" class="sr-only" hidden>对话</h1>
+          <div
+            id="messages"
+            class="messages"
+            role="region"
+            tabindex="0"
+            aria-label="会话消息"
+            hidden
+          ></div>
+          <div class="compose-tabs" id="modeTabs" role="group" aria-label="工作模式">
+            <button type="button" id="modeChat" aria-pressed="true">
+              <i class="tab-icon chat-icon" aria-hidden="true"></i>对话
+            </button>
+            <button type="button" id="modeTask" aria-pressed="false">
+              <i class="tab-icon folder-icon" aria-hidden="true"></i>仓库任务
+            </button>
           </div>
-          <div id="messages" class="messages" aria-label="会话消息" hidden></div>
-          <form id="composer" class="composer">
-            <div class="compose-tabs" id="modeTabs" role="group" aria-label="工作模式">
-              <button type="button" id="modeChat" aria-pressed="true">对话</button
-              ><button type="button" id="modeTask" aria-pressed="false">仓库任务</button>
-            </div>
-            <div id="projectForm" class="project-form" hidden>
-              <label for="repoPath">本地 Git 仓库</label>
-              <div class="row">
-                <input id="repoPath" placeholder="选择目录，或输入本机绝对路径" /><button
-                  type="button"
-                  id="browseRepo"
-                  class="secondary"
-                >
-                  选择目录</button
-                ><button type="button" id="loadRepo" class="secondary">读取</button>
-              </div>
-              <small id="repoBaseline">从已提交的基线创建独立工作副本。</small>
-              <div id="gateForm" hidden>
-                <label for="gateChoice">验收方式</label
-                ><select id="gateChoice"></select>
-                <input
-                  id="gateCommand"
-                  aria-label="验收命令"
-                  placeholder="输入项目的验收命令，例如 npm test"
-                />
-                <details>
-                  <summary>允许修改的路径</summary>
-                  <input id="owned" aria-label="允许修改的路径，多个模式以逗号分隔" value="**" /><small
-                    >多个模式以逗号分隔。** 表示整个仓库，项目契约和凭证受保护。</small
+          <div class="composer-dock">
+            <button type="button" id="toLatest" class="jump" aria-label="滚动到最新消息" hidden>
+              ↓ 最新消息
+            </button>
+            <form id="composer" class="composer">
+              <div id="projectForm" class="project-form" hidden>
+                <label for="repoPath">本地 Git 仓库</label>
+                <div class="row">
+                  <input id="repoPath" placeholder="选择目录，或输入本机绝对路径" /><button
+                    type="button"
+                    id="browseRepo"
+                    class="secondary"
                   >
-                </details>
+                    选择目录</button
+                  ><button type="button" id="loadRepo" class="secondary">读取</button>
+                </div>
+                <small id="repoBaseline">从已提交的基线创建独立工作副本。</small>
+                <div id="gateForm" hidden>
+                  <label for="gateChoice">验收方式</label
+                  ><select id="gateChoice"></select>
+                  <input
+                    id="gateCommand"
+                    aria-label="验收命令"
+                    placeholder="输入项目的验收命令，例如 npm test"
+                  />
+                  <details>
+                    <summary>允许修改的路径</summary>
+                    <input
+                      id="owned"
+                      aria-label="允许修改的路径，多个模式以逗号分隔"
+                      value="**"
+                    /><small>多个模式以逗号分隔。** 表示整个仓库，项目契约和凭证受保护。</small>
+                  </details>
+                </div>
               </div>
-            </div>
-            <label class="sr-only" for="prompt">消息或任务需求</label>
-            <textarea
-              id="prompt"
-              rows="4"
-              maxlength="32000"
-              placeholder="想让 Agent 帮你做什么？"
-            ></textarea>
-            <div class="compose-footer">
-              <label class="agent-select"
-                ><i class="agent-dot" aria-hidden="true"></i><span class="sr-only">执行端</span
-                ><select id="agent">
-                  <option value="codex-local">ChatGPT · Codex</option>
-                  <option value="antigravity-interactive">Antigravity</option>
-                </select></label
+              <label class="sr-only" for="prompt">消息或任务需求</label>
+              <textarea id="prompt" rows="2" maxlength="32000" placeholder="输入消息…"></textarea>
+              <div class="compose-footer">
+                <div class="pickers">
+                  <label class="picker" id="agentControl">
+                    <span class="sr-only">执行端</span
+                    ><select id="agent">
+                      <option value="codex-local">ChatGPT</option>
+                      <option value="antigravity-interactive">Antigravity</option>
+                    </select>
+                  </label>
+                  <label class="picker model-picker" id="modelControl">
+                    <span>模型</span
+                    ><select id="model" aria-label="选择模型">
+                      <option value="">客户端默认</option>
+                    </select>
+                  </label>
+                  <span id="externalModel" class="external-model" hidden>在客户端选模型</span>
+                </div>
+                <div class="send-side">
+                  <button
+                    type="button"
+                    class="stop-turn"
+                    id="stopChat"
+                    title="停止生成"
+                    aria-label="停止生成"
+                    hidden
+                  >
+                    <i aria-hidden="true"></i>
+                  </button>
+                  <button
+                    id="send"
+                    class="send-btn"
+                    type="submit"
+                    title="发送消息"
+                    aria-label="发送消息"
+                  >
+                    <span id="sendText" hidden>发送</span><i class="send-arrow" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="model-note" id="modelNote" hidden>
+                <span>暂时未获取到模型列表，可沿用客户端模型。</span
+                ><button type="button" class="text-btn" id="reloadModels">重新读取</button>
+              </div>
+            </form>
+            <div class="composer-hint">
+              <span id="chatStatus" role="status"></span
+              ><span id="shortcut"
+                ><kbd>Enter</kbd> 发送 <span aria-hidden="true">·</span>
+                <kbd>Shift Enter</kbd> 换行</span
               >
-              <div class="send-side">
-                <small id="shortcut">Ctrl / ⌘ + Enter</small
-                ><button id="send" class="primary" type="submit">
-                  发送 <span aria-hidden="true">↑</span></button
-                ><button type="button" class="secondary" id="stopChat" hidden>停止生成</button>
-              </div>
-            </div>
-          </form>
-          <div class="providers-summary" id="summary">
-            <div class="section-line">
-              <h2>执行端</h2>
-              <button class="text-btn" id="manageAccounts">管理连接 ↗</button>
-            </div>
-            <div class="provider-grid">
-              <button id="quickCodex" class="provider-tile">
-                <i class="badge-icon codex-icon" aria-hidden="true">›_</i
-                ><span><strong>ChatGPT</strong><small>Codex 官方会话</small></span
-                ><em id="miniCodex" class="pill">检测中</em>
-              </button>
-              <button id="quickAg" class="provider-tile">
-                <i class="badge-icon ag-icon" aria-hidden="true">∧</i
-                ><span><strong>Antigravity</strong><small>官方客户端交接</small></span
-                ><em id="miniAg" class="pill">检测中</em>
-              </button>
             </div>
           </div>
         </section>

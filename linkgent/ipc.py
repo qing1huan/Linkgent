@@ -18,6 +18,7 @@ from .core import Core
 from . import native
 
 MAX_MESSAGE = 2 << 20
+STUDIO_PROTOCOL = 2
 
 
 def addresses(root):
@@ -182,7 +183,7 @@ def serve(root):
                                     from .studio import Studio
 
                                     studio = Studio(core)
-                                response = {"url": studio.launch_url()}
+                                response = {"url": studio.launch_url(), "studioProtocol": STUDIO_PROTOCOL}
                             elif cmd == "_shutdown" and not is_tool:
                                 response = {"stopping": True}
                                 stop.set()

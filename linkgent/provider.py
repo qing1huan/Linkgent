@@ -161,7 +161,42 @@ class Wire:
         return confirmed
 
 
-def probe(exe="codex"):
+def model_list(wire):
+    models = {}
+    cursors = set()
+    params = {"modelProvider": "openai", "includeHidden": False, "limit": 100}
+    while True:
+        page = wire.call("model/list", params)
+        require(
+            isinstance(page, dict) and isinstance(page.get("data"), list),
+            "PROTOCOL_ERROR",
+            "Invalid model catalog",
+        )
+        for item in page["data"]:
+            if not isinstance(item, dict) or item.get("hidden"):
+                continue
+            slug = item.get("model") or item.get("id")
+            if isinstance(slug, str) and 0 < len(slug) <= 200:
+                label = item.get("displayName")
+                models.setdefault(
+                    slug,
+                    {
+                        "model": slug,
+                        "label": label if isinstance(label, str) and label else slug,
+                        "isDefault": item.get("isDefault") is True,
+                    },
+                )
+        cursor = page.get("nextCursor")
+        if not cursor:
+            return list(models.values())
+        require(
+            isinstance(cursor, str) and cursor not in cursors, "PROTOCOL_ERROR", "Invalid model cursor"
+        )
+        cursors.add(cursor)
+        params["cursor"] = cursor
+
+
+def probe(exe="codex", *, include_models=False):
     executable = shutil.which(exe)
     result = {
         "executable": bool(executable),
@@ -189,6 +224,11 @@ def probe(exe="codex"):
             if auth["auth"] == "signed_out"
             else "subscription_unverified",
         )
+        if include_models and auth["auth"] == "chatgpt":
+            try:
+                result["models"] = model_list(wire)
+            except (Problem, OSError, subprocess.SubprocessError):
+                result["modelsError"] = "MODEL_LIST_UNAVAILABLE"
     except (OSError, Problem, subprocess.SubprocessError) as e:
         result["status"] = getattr(e, "code", "PROBE_FAILED")
     finally:
@@ -198,7 +238,9 @@ def probe(exe="codex"):
 
 
 class ManagedRun:
-    def __init__(self, work, token, endpoint, task, emit, exe="codex", handoff_after_edit=False):
+    def __init__(
+        self, work, token, endpoint, task, emit, exe="codex", handoff_after_edit=False, model=None
+    ):
         self.work, self.task, self.emit = work, task, emit
         self.thread_id = self.turn_id = None
         self.wire = None
@@ -206,6 +248,7 @@ class ManagedRun:
         self.stop_lock = threading.Lock()
         self.stopped = None
         self.exe = exe
+        self.model = model
         self.handoff_after_edit = handoff_after_edit
         self.mcp = {
             "command": sys.executable,
@@ -250,6 +293,7 @@ class ManagedRun:
                     "permissions": "linkgent",
                     "approvalPolicy": "never",
                     "modelProvider": "openai",
+                    **({"model": self.model} if self.model else {}),
                     "allowProviderModelFallback": False,
                     "config": cfg,
                 },
@@ -296,6 +340,7 @@ class ManagedRun:
                 "turn/start",
                 {
                     "threadId": self.thread_id,
+                    **({"model": self.model} if self.model else {}),
                     "input": [{"type": "text", "text": prompt, "text_elements": []}],
                 },
                 self.message,

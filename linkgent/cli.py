@@ -150,15 +150,23 @@ def main(argv=None):
         if cmd == "studio" and args["stop"]:
             result = ipc.stop_daemon(root)
         elif cmd == "studio":
+            restart_hint = (
+                "Finish any active work, run Stop-Linkgent.cmd, then reopen Linkgent.cmd."
+                if sys.platform == "win32"
+                else "Finish any active work, run ./Linkgent.command --stop, then reopen Linkgent."
+            )
             try:
                 result = ipc.control(root, "studio-open", {})
             except Problem as exc:
                 if exc.code in ("INVALID_REQUEST", "UNKNOWN_COMMAND"):
                     raise Problem(
                         "OLD_DAEMON",
-                        "Finish active tasks, run studio --stop, then reopen the launcher.",
+                        restart_hint,
                     ) from None
                 raise
+            require(
+                result.pop("studioProtocol", None) == ipc.STUDIO_PROTOCOL, "OLD_DAEMON", restart_hint
+            )
             if not args["no_open"] and webbrowser.open_new_tab(result["url"]):
                 result = {"opened": True}
             elif not machine:

@@ -26,7 +26,7 @@ class Studio:
     def __init__(self, core):
         self.core = core
         self.accounts = Accounts(core.root)
-        self.chats = Conversations(core.root)
+        self.chats = Conversations(core.root, self.accounts.check_model)
         self.token = secrets.token_urlsafe(32)
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.server.studio = self
@@ -64,9 +64,11 @@ class Studio:
         if cmd in ("antigravity/open", "antigravity/confirm", "antigravity/locate"):
             return self.accounts.ag(cmd.split("/")[1], a.get("path"))
         if cmd == "chat/send":
-            return self.chats.send(a.get("id"), a["prompt"], a["requestId"])
+            return self.chats.send(a.get("id"), a["prompt"], a["requestId"], a.get("model"))
         if cmd == "chat/get":
             return self.chats.get(a["id"])
+        if cmd == "chat/steer":
+            return self.chats.steer(a["id"], a["prompt"], a["requestId"], a["activeRequest"])
         if cmd == "chat/stop":
             return self.chats.interrupt(a["id"])
         if cmd == "repo/choose":
@@ -89,6 +91,14 @@ class Studio:
             args = {
                 k: a[k] for k in ("repo", "prompt", "baseSha", "gate", "command", "owned", "requestId")
             }
+            if a.get("model") is not None:
+                require(
+                    profile == "codex-local",
+                    "INVALID_PROFILE",
+                    "Select the model in the official client",
+                )
+                self.accounts.check_model(a["model"])
+                args["model"] = a["model"]
             t = self.core.handle("studio-create", args)
             tid = t["id"]
             started = self.core.handle(

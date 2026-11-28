@@ -60,4 +60,10 @@ python examples/rehearse.py --out ../linkgent-studio-simulation
 python tests/browser_studio.py --chromium /usr/bin/chromium
 ```
 
+## v0.3 模型选择与中央对话区
+
+完整自动化套件 46 项全部通过。使用本机协议模拟端覆盖分页模型列表、隐藏及重复模型、旧会话、列表读取失败、同一线程切换模型，以及生成途中补充和停止。测试分别核对了线程和回合的模型参数、原生补充回执以及磁盘中的会话历史。测试仓库两个方向均到达 `DONE`，Codex 起步的候选为 `5caefbc54b1e`，Antigravity 起步的候选为 `e1aa3220e404`。
+
+Chromium 浏览器用例在桌面和 390 像素手机视口执行，覆盖中央对话、Enter 发送、Shift + Enter 换行、中文输入法确认、刷新恢复、手机深色外观，以及测试仓库的快照交回和批准。可用上面的 `tests/browser_studio.py` 命令复现。
+
 [真机联调报告](live.md) · [本机运行说明](../README.md)

@@ -45,6 +45,7 @@ class Protocol(unittest.TestCase):
                 "fixture-endpoint",
                 "fixture-task",
                 lambda k, d: observed.append((k, d)),
+                model="fixture-fast",
             )
             wire = provider.Wire([sys.executable, "-I", STUB, "plus", str(work / "interrupt")])
             # Exercise the adapter's actual protocol methods; only the process and OS probe are fixtures.

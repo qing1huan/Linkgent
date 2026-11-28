@@ -111,6 +111,8 @@ def create_task(core, a):
         inputs[t["gatePath"]] = encoded({"kind": "command", "argv": argv, "timeout": 60})
     t["ledger"] = {p: ["100644", git.save_blob(core.vault(t), raw)] for p, raw in inputs.items()}
     t["title"] = prompt.splitlines()[0][:44]
+    if a.get("model"):
+        t["model"] = a["model"]
     core.save(t)
     return core.lock_task(t)
 
@@ -155,6 +157,7 @@ def detail(core, ident):
             state=t["state"],
             reason=t["reason"],
             profile=t.get("profile"),
+            model=t.get("model"),
             candidateSha=t.get("candidateSha"),
             baseSha=t["baseSha"],
             owned=t["owned"],

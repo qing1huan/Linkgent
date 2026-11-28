@@ -54,6 +54,8 @@ def smoke():
         )
         try:
             status = wire.handshake()
+            models = provider.model_list(wire)
+            print(f"Official model/list responded with {len(models)} visible selections.")
             if status["auth"] != "signed_out":
                 print(
                     "Official Codex installation and account handshake passed with an existing account."

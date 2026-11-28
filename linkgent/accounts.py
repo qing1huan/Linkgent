@@ -76,6 +76,19 @@ class Accounts:
             self.thread = threading.Thread(target=self._work, args=(kind,), daemon=True)
             self.thread.start()
 
+    def check_model(self, model):
+        if model is None:
+            return
+        with self.lock:
+            require(not self.job, "ACCOUNT_BUSY", "Account connection is being updated")
+            require(
+                isinstance(model, str)
+                and self.info.get("auth") == "chatgpt"
+                and any(m["model"] == model for m in self.info.get("models", [])),
+                "MODEL_UNAVAILABLE",
+                "Choose a model from the current account",
+            )
+
     def _work(self, kind):
         wire = None
         try:
@@ -85,7 +98,7 @@ class Accounts:
             if kind == "install":
                 # Recheck before downloading; the desktop app may have been opened since the last scan.
                 if exe:
-                    info = provider.probe(exe)
+                    info = provider.probe(exe, include_models=True)
                     if info["handshake"]:
                         with self.lock:
                             require(not self.cancel.is_set(), "INSTALL_CANCELLED", "Download stopped")
@@ -147,7 +160,7 @@ class Accounts:
                         break
                 else:
                     raise Problem("LOGIN_TIMEOUT", "Login timed out")
-            info = provider.probe(exe)
+            info = provider.probe(exe, include_models=True)
             if info["handshake"]:
                 native.enable_managed_tools(self.root, exe)
             with self.lock:

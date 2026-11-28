@@ -27,6 +27,7 @@ for line in sys.stdin:
         cfg = m["params"]
         assert cfg["permissions"] == "linkgent" and cfg["approvalPolicy"] == "never"
         assert cfg["allowProviderModelFallback"] is False and cfg["modelProvider"] == "openai"
+        assert cfg["model"] == "fixture-fast"
         assert cfg["config"]["mcp_servers"]["linkgent"]["required"]
         send(id=ident, result={"thread": {"id": "t"}})
     elif method == "mcpServerStatus/list":
@@ -43,6 +44,7 @@ for line in sys.stdin:
         }
         send(id=ident, result={"data": [{"name": "linkgent", "tools": tools}]})
     elif method == "turn/start":
+        assert m["params"]["model"] == "fixture-fast"
         send(id=ident, result={"turn": {"id": "u"}})
         send(id=100, method="item/commandExecution/requestApproval", params={"threadId": "t"})
     elif ident == 100:

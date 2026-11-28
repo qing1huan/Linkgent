@@ -21,6 +21,12 @@ let chat = null,
   taskRender = "";
 let viewGeneration = 0,
   repoGeneration = 0;
+const drafts = new Map();
+const modelChoices = new Map();
+let pickerRender = "",
+  restoreChat = sessionStorage.getItem("linkgent.chat");
+let retryMessage = null;
+let returnToChat = null;
 const errors = {
   SESSION_REQUIRED: "请通过本机的 Linkgent 启动器重新打开工作台。",
   MISSING_CODEX: "请到账号连接重新检测本机的 Codex 运行程序。",
@@ -60,6 +66,9 @@ const errors = {
   PROTOCOL_ERROR: "当前 Codex 协议无法完成操作，请使用兼容的官方版本。",
   APP_SERVER_EXIT: "官方 App Server 已退出。",
   CHAT_BUSY: "请等待当前回复结束。",
+  MODEL_UNAVAILABLE: "这个模型已不在当前账号的列表中，请重新选择。",
+  TURN_ENDED: "刚才的回复已结束，草稿还在，可以作为下一条消息发送。",
+  STEER_REJECTED: "Codex 未确认这条补充。草稿已保留。",
   CHAT_CANCELLED: "已停止生成。",
   CHAT_INTERRUPTED: "上次生成已中断，可继续对话。",
   EMPTY_REPLY: "Codex 未返回文本回复。",
@@ -160,7 +169,7 @@ async function act(fn) {
     notify(e.message);
   } finally {
     locked = false;
-    $("send").disabled = false;
+    renderComposer();
     await poll();
   }
 }
@@ -178,27 +187,38 @@ function pill(node, text, tone = "") {
   node.className = "pill" + (tone ? " " + tone : "");
 }
 function closeMenu() {
+  const wasOpen = $("sidebar").classList.contains("shown");
   $("menuBackdrop").hidden = true;
   $("sidebar").classList.remove("shown");
+  document.querySelector("main").inert = false;
   $("menu").setAttribute("aria-expanded", "false");
+  if (wasOpen && matchMedia("(max-width: 740px)").matches) $("menu").focus({ preventScroll: true });
 }
 function setView(next, id = null) {
+  if (view === "home" || view === "chat") drafts.set(selected || "home", $("prompt").value);
   view = next;
   selected = id;
   viewGeneration++;
+  restoreChat = null;
+  if (next === "chat") sessionStorage.setItem("linkgent.chat", id);
+  else sessionStorage.removeItem("linkgent.chat");
+  if (next === "home" || next === "chat") $("prompt").value = drafts.get(id || "home") || "";
   taskRender = "";
   closeMenu();
   for (const name of ["home", "accounts", "task"])
     $(name).hidden = (next === "chat" ? "home" : next) !== name;
   $("welcome").hidden = next === "chat";
-  $("summary").hidden = next === "chat";
+  $("home").classList.toggle("is-chat", next === "chat");
+  $("toLatest").hidden = true;
   $("chatHeading").hidden = next !== "chat";
   $("messages").hidden = next !== "chat";
   $("modeTabs").hidden = next === "chat";
   $("agent").disabled = next === "chat";
   $("navHome").classList.toggle("current", next !== "accounts");
   $("navAccounts").classList.toggle("current", next === "accounts");
-  $("crumb").textContent = { home: "工作台", accounts: "账号连接", chat: "对话", task: "仓库任务" }[next];
+  $("crumb").textContent = { home: "新对话", accounts: "账号连接", chat: "对话", task: "仓库任务" }[
+    next
+  ];
   if (next === "chat") {
     mode = "chat";
     $("agent").value = "codex-local";
@@ -213,15 +233,74 @@ function setView(next, id = null) {
   recentRender = "";
   if (snapshot) renderRecent();
 }
+function renderModels() {
+  const account = snapshot?.accounts.codex;
+  const options = account?.models || [];
+  const key = selected || "home";
+  const choice =
+    modelChoices.get(key) ??
+    (view === "chat" ? chat?.model : null) ??
+    options.find((m) => m.isDefault)?.model ??
+    "";
+  const sig = JSON.stringify([options, choice, account?.auth, account?.job]);
+  const select = $("model");
+  if (sig !== pickerRender) {
+    pickerRender = sig;
+    const entries = options.map((m) => new Option(m.label + (m.isDefault ? " · 默认" : ""), m.model));
+    if (!choice || !options.some((m) => m.isDefault) || !options.some((m) => m.model === choice)) {
+      const label = account?.auth === "chatgpt" ? "沿用客户端模型" : "登录后可选";
+      entries.unshift(new Option(label, ""));
+    }
+    if (choice && !options.some((m) => m.model === choice)) {
+      const missing = new Option(choice + " · 暂不可用", choice);
+      missing.disabled = true;
+      entries.push(missing);
+    }
+    select.replaceChildren(...entries);
+    select.value = choice;
+  }
+  const ag = $("agent").value === "antigravity-interactive";
+  const running = view === "chat" && chat?.status === "running";
+  $("agentControl").hidden = view === "chat";
+  $("modelControl").hidden = ag;
+  $("externalModel").hidden = !ag;
+  select.disabled = Boolean(running || (!options.length && !choice) || account?.job);
+  $("modelNote").hidden =
+    ag || account?.auth !== "chatgpt" || Boolean(account?.job) || options.length > 0;
+}
 function renderComposer() {
   $("modeChat").setAttribute("aria-pressed", String(mode === "chat"));
   $("modeTask").setAttribute("aria-pressed", String(mode === "task"));
   $("projectForm").hidden = view !== "home" || mode !== "task";
   const ag = $("agent").value === "antigravity-interactive";
-  $("send").textContent =
-    mode === "task" ? (ag ? "创建并打开 ↗" : "启动任务 ↑") : ag ? "在客户端继续 ↗" : "发送 ↑";
-  $("prompt").placeholder =
-    mode === "task" ? "描述要修改的内容，以及你期望得到的结果…" : "想让 Agent 帮你做什么？";
+  const running = view === "chat" && chat?.status === "running";
+  const label = running
+    ? "补充"
+    : mode === "task"
+      ? ag
+        ? "创建并打开"
+        : "启动任务"
+      : ag
+        ? "在客户端继续"
+        : "发送消息";
+  $("sendText").textContent = label;
+  $("sendText").hidden = label === "发送消息";
+  $("send").title = running ? "向当前回复补充说明" : label;
+  $("send").setAttribute("aria-label", $("send").title);
+  $("stopChat").hidden = !running;
+  $("send").hidden = false;
+  $("send").disabled = locked || !$("prompt").value.trim() || Boolean(running && !chat.activeRequest);
+  $("chatStatus").textContent = running ? "正在回复，可继续补充" : "";
+  $("welcomeTitle").textContent = mode === "task" ? "要在哪个仓库工作？" : "今天想聊什么？";
+  if (view === "home") $("crumb").textContent = mode === "task" ? "新仓库任务" : "新对话";
+  $("prompt").placeholder = running
+    ? "给当前回复补充说明…"
+    : mode === "task"
+      ? "描述任务和期望的结果…"
+      : view === "chat"
+        ? "继续对话…"
+        : "输入消息…";
+  renderModels();
 }
 function renderRecent() {
   const list = snapshot.recent;
@@ -329,33 +408,70 @@ function renderAccounts() {
   $("agConfirm").hidden = !g.opened || g.confirmed;
   $("agDownload").hidden = g.installed;
   $("version").textContent = "Linkgent " + snapshot.version;
+  renderModels();
 }
 function openChat(c) {
+  const switched = view !== "chat" || selected !== c.id;
+  chat = c;
+  if (switched) {
+    $("messages").replaceChildren();
+    turnRender = "";
+  }
   setView("chat", c.id);
-  turnRender = "";
   renderChat(c);
+  if (switched) scrollLatest();
+}
+function atLatest() {
+  const host = $("messages");
+  return host.scrollHeight - host.clientHeight - host.scrollTop < 64;
+}
+function scrollLatest() {
+  const host = $("messages");
+  host.scrollTop = host.scrollHeight;
+  $("toLatest").hidden = true;
 }
 function renderChat(c) {
   chat = c;
-  $("chatTitle").textContent = c.title;
+  $("chatHeading").textContent = $("crumb").textContent = c.title;
   const running = c.status === "running";
-  $("stopChat").hidden = !running;
-  $("send").hidden = running;
-  $("prompt").disabled = running;
+  renderComposer();
   const sig = JSON.stringify([c.messages, c.status, c.error]);
   if (sig === turnRender) return;
   turnRender = sig;
   const host = $("messages");
-  host.replaceChildren();
-  for (const m of c.messages) {
-    const node = el("article", undefined, "message " + (m.role === "user" ? "user" : "agent"));
-    node.append(
-      el("small", m.role === "user" ? "你" : "ChatGPT · Codex"),
-      el("p", m.text || (running ? "正在回复…" : "本回合没有文本回复。")),
-    );
-    host.append(node);
+  const follow = atLatest();
+  host.querySelector(".error-msg")?.remove();
+  const existing = new Map(Array.from(host.children, (node) => [node.dataset.key, node]));
+  let parent = "";
+  for (const [index, m] of c.messages.entries()) {
+    const user = m.role === "user";
+    if (user && !m.steers) parent = m.request;
+    const key = user ? "user:" + m.request : "reply:" + parent;
+    let node = existing.get(key);
+    if (!node) {
+      node = el("article", undefined, "message " + (user ? "user" : "agent"));
+      node.dataset.key = key;
+      node.append(el("small", "", user && !m.steers ? "sr-only" : ""), el("p"));
+    }
+    if (node !== host.children[index]) host.insertBefore(node, host.children[index] || null);
+    const name = user ? (m.steers ? "补充" : "你") : m.model ? "Codex · " + m.model : "Codex";
+    if (node.firstChild.textContent !== name) node.firstChild.textContent = name;
+    const text =
+      m.text || (running && index === c.messages.length - 1 ? "正在回复…" : "本回合没有文本回复。");
+    if (node.lastChild.textContent !== text) node.lastChild.textContent = text;
   }
-  if (c.error) host.append(el("p", friendly(c.error), "error-msg"));
+  if (c.error) {
+    const error = el("div", undefined, "error-msg");
+    if (c.error === "AUTH_REQUIRED") {
+      error.append(
+        el("p", "Codex 要求重新授权，请在账号连接中登录后继续。"),
+        action("前往账号连接", accountScreen, "text-btn"),
+      );
+    } else error.textContent = friendly(c.error);
+    host.append(error);
+  }
+  if (follow) scrollLatest();
+  else $("toLatest").hidden = atLatest();
 }
 function modal(title, nodes, buttons = []) {
   $("modalTitle").textContent = title;
@@ -375,7 +491,16 @@ async function copyText(text) {
   }
 }
 function accountScreen() {
+  if (view !== "accounts") returnToChat = view === "chat" ? selected : null;
+  $("backHome").textContent = returnToChat ? "← 返回对话" : "← 返回工作台";
   setView("accounts");
+}
+async function leaveAccounts() {
+  if (returnToChat) {
+    const id = returnToChat;
+    const c = await api("chat/get", { id });
+    openChat(c);
+  } else setView("home");
 }
 function mustConnect(profile) {
   if (!snapshot) {
@@ -418,6 +543,10 @@ async function submit() {
   }
   const profile = $("agent").value;
   if (mustConnect(profile)) return;
+  const model = profile === "codex-local" ? $("model").value || null : null;
+  const steering = view === "chat" && chat?.status === "running";
+  if (!steering && model && !snapshot.accounts.codex.models?.some((m) => m.model === model))
+    throw new Error(errors.MODEL_UNAVAILABLE);
   if (mode === "chat" && profile === "antigravity-interactive") {
     await api("antigravity/open");
     modal(
@@ -442,7 +571,16 @@ async function submit() {
       .filter(Boolean);
     const r = await api(
       "task/new",
-      operation({ prompt, profile, repo: project.path, baseSha: project.baseSha, gate, command, owned }),
+      operation({
+        prompt,
+        profile,
+        model,
+        repo: project.path,
+        baseSha: project.baseSha,
+        gate,
+        command,
+        owned,
+      }),
     );
     $("prompt").value = "";
     setView("task", r.id);
@@ -450,9 +588,26 @@ async function submit() {
     if (r.launchError) notify(friendly(r.launchError));
     return;
   }
-  const c = await api("chat/send", operation({ id: view === "chat" ? selected : null, prompt }));
-  $("prompt").value = "";
-  openChat(c);
+  if (steering && !chat.activeRequest) return;
+  const id = view === "chat" ? selected : null;
+  const params = steering ? { id, prompt, activeRequest: chat.activeRequest } : { id, prompt, model };
+  const fingerprint = JSON.stringify(params);
+  if (retryMessage?.fingerprint !== fingerprint)
+    retryMessage = { fingerprint, args: operation(params) };
+  const generation = viewGeneration;
+  const c = await api(steering ? "chat/steer" : "chat/send", retryMessage.args);
+  retryMessage = null;
+  if (generation !== viewGeneration) return;
+  if ($("prompt").value.trim() === prompt) $("prompt").value = "";
+  if (id) {
+    viewGeneration++;
+    renderChat(c);
+  } else {
+    drafts.set(c.id, $("prompt").value);
+    openChat(c);
+  }
+  scrollLatest();
+  $("prompt").focus({ preventScroll: true });
 }
 function taskOp(t, route, extra = {}) {
   return api("task/" + route, operation({ id: t.id, ...extra }));
@@ -469,7 +624,12 @@ function renderTask(t) {
   $("taskTitle").textContent = t.title;
   $("taskRepo").textContent = t.repoPath;
   $("taskPrompt").textContent = t.prompt;
-  $("taskBase").textContent = "基线 " + t.baseSha.slice(0, 12) + " · 范围 " + t.owned.join(", ");
+  $("taskBase").textContent =
+    "基线 " +
+    t.baseSha.slice(0, 12) +
+    " · 范围 " +
+    t.owned.join(", ") +
+    (t.model ? " · Codex 模型 " + t.model : "");
   pill(
     $("taskState"),
     states[t.state] || t.state,
@@ -525,7 +685,8 @@ function renderTask(t) {
         if (!mustConnect("antigravity-interactive")) applyTask(await taskOp(t, "export"));
       }),
     );
-  if (t.reason === "REVIEW_REQUIRED") controls.append(action("审查候选改动", () => review(t), "primary"));
+  if (t.reason === "REVIEW_REQUIRED")
+    controls.append(action("审查候选改动", () => review(t), "primary"));
   if (["REF_CHECKED_OUT", "MERGE_DIVERGED", "BASE_MOVED"].includes(t.reason))
     controls.append(action("重新核对集成状态", async () => applyTask(await taskOp(t, "reconcile"))));
   for (const d of t.decisions.filter((d) => d.kind !== "REVIEW_REQUIRED"))
@@ -650,6 +811,15 @@ async function poll() {
     $("serverStatus").replaceChildren(el("i"), document.createTextNode("本机服务在线"));
     renderAccounts();
     renderRecent();
+    if (restoreChat) {
+      const saved = restoreChat;
+      restoreChat = null;
+      const generation = viewGeneration;
+      if (snapshot.recent.some((item) => item.kind === "chat" && item.id === saved)) {
+        const c = await api("chat/get", { id: saved });
+        if (generation === viewGeneration) openChat(c);
+      }
+    }
     const generation = viewGeneration,
       id = selected;
     if (view === "chat" || view === "task") {
@@ -672,7 +842,10 @@ bind("menu", () => {
   const shown = $("sidebar").classList.toggle("shown");
   $("menu").setAttribute("aria-expanded", String(shown));
   $("menuBackdrop").hidden = !shown;
+  document.querySelector("main").inert = shown;
+  if (shown) $("newWork").focus();
 });
+matchMedia("(max-width: 740px)").addEventListener("change", closeMenu);
 bind("menuBackdrop", closeMenu);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closeMenu();
@@ -685,11 +858,13 @@ bind("newWork", () => {
   setView("home");
   mode = "chat";
   $("prompt").value = "";
+  modelChoices.delete("home");
   renderComposer();
   $("prompt").focus();
 });
 for (const id of ["navAccounts", "manageAccounts", "quickCodex", "quickAg"]) bind(id, accountScreen);
-for (const id of ["navHome", "backHome"]) bind(id, () => setView("home"));
+bind("navHome", () => setView("home"));
+bind("backHome", () => act(leaveAccounts));
 bind("modeChat", () => {
   mode = "chat";
   renderComposer();
@@ -699,20 +874,30 @@ bind("modeTask", () => {
   renderComposer();
 });
 $("agent").onchange = renderComposer;
+$("model").onchange = () => {
+  modelChoices.set(selected || "home", $("model").value);
+  renderComposer();
+};
+bind("reloadModels", () => act(() => api("accounts/refresh")));
+bind("toLatest", scrollLatest);
+$("messages").addEventListener("scroll", () => {
+  $("toLatest").hidden = view !== "chat" || atLatest();
+});
+$("prompt").addEventListener("input", renderComposer);
 $("composer").onsubmit = (e) => {
   e.preventDefault();
   act(submit);
 };
 $("prompt").onkeydown = (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !e.isComposing) {
+  if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.isComposing && e.keyCode !== 229) {
     e.preventDefault();
-    act(submit);
+    if (!$("send").disabled) act(submit);
   }
 };
 bind("codexConnect", () =>
   act(() => {
     const a = snapshot.accounts.codex;
-    if (a.auth === "chatgpt") return setView("home");
+    if (a.auth === "chatgpt") return leaveAccounts();
     return api(a.handshake ? "codex/login" : "codex/install");
   }),
 );

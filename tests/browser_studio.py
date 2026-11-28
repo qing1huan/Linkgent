@@ -10,8 +10,7 @@ from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from examples.fixture import SOURCE, create_fixture
 from linkgent import git, native
@@ -80,20 +79,58 @@ def exercise(executable, screenshots=None):
         page.locator("#agConfirm").click()
         expect(page.locator("#agStatus")).to_have_text("用户已确认")
         page.locator("#backHome").click()
-        for number, prompt in enumerate(("第一条消息", "关于上一条消息"), 1):
+        expect(page.get_by_role("combobox", name="选择模型")).to_have_value("fixture-primary")
+        expect(page.locator("#model option")).to_have_count(2)
+        if screenshots:
+            page.screenshot(path=str(screenshots / "home.png"))
+        for number, prompt in enumerate(("帮我整理今天的开发计划", "把第一项拆成两个步骤"), 1):
+            if number == 2:
+                page.locator("#model").select_option("fixture-fast")
             page.locator("#prompt").fill(prompt)
-            page.locator("#send").click()
+            page.locator("#prompt").press("Enter")
             expect(page.locator(".message.agent").nth(number - 1)).to_contain_text("收到：" + prompt)
             expect(page.locator("#prompt")).to_be_enabled()
         page.reload()
-        page.locator("#recentList").get_by_text("第一条消息").click()
         expect(page.locator(".message.agent")).to_have_count(2)
+        expect(page.locator("#model")).to_have_value("fixture-fast")
+        expect(page.locator(".message.agent").last).to_contain_text("fixture-fast")
+        assert page.locator("#composer").bounding_box()["y"] > page.viewport_size["height"] * 0.65
+        page.locator("#prompt").fill("换行")
+        page.locator("#prompt").press("Shift+Enter")
+        assert page.locator("#prompt").input_value() == "换行\n"
+        page.locator("#prompt").dispatch_event("keydown", {"key": "Enter", "isComposing": True})
+        expect(page.locator(".message.agent")).to_have_count(2)
+        page.locator("#model").select_option("fixture-primary")
+        page.locator("#prompt").fill("暂停测试")
+        page.locator("#prompt").press("Enter")
+        expect(page.locator("#stopChat")).to_be_visible()
+        expect(page.locator("#model")).to_be_disabled()
+        page.locator("#prompt").fill("请按优先级排序")
+        page.get_by_role("button", name="向当前回复补充说明").click()
+        expect(page.locator(".message.agent").last).to_contain_text("已补充：请按优先级排序")
+        assert (root / "turn-models").read_text().splitlines() == [
+            "fixture-primary",
+            "fixture-fast",
+            "fixture-primary",
+        ]
+        if screenshots:
+            page.screenshot(path=str(screenshots / "chat.png"))
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.emulate_media(color_scheme="dark")
+        expect(page.locator("#prompt")).to_be_in_viewport()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        if screenshots:
+            page.screenshot(path=str(screenshots / "mobile-chat.png"), animations="disabled")
+        page.emulate_media(color_scheme="light")
+        page.set_viewport_size({"width": 1400, "height": 950})
         page.locator("#newWork").click()
         page.locator("#modeTask").click()
         page.locator("#repoPath").fill(str(repo))
         page.locator("#loadRepo").click()
         expect(page.locator("#repoBaseline")).to_contain_text(base[:12])
         page.locator("#agent").select_option("antigravity-interactive")
+        expect(page.locator("#modelControl")).to_be_hidden()
+        expect(page.locator("#externalModel")).to_be_visible()
         page.locator("#prompt").fill("修复事件查询的边界和排序")
         page.locator("#send").click()
         expect(page.locator("#handoffCard")).to_be_visible(timeout=15000)
@@ -117,7 +154,8 @@ def exercise(executable, screenshots=None):
             page.screenshot(path=str(screenshots / "mobile.png"))
         assert not errors, errors
         print(
-            "Browser passed: stopping a stalled download, provider fixtures, two chat turns, reload, Git handoff, approval and mobile navigation."
+            "Browser passed: model switching, restored conversation, IME and multiline input, native steering, "
+            "mobile dark mode, stop download, repository handoff and approval."
         )
 
 

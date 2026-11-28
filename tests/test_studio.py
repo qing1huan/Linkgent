@@ -204,6 +204,92 @@ class Workbench(unittest.TestCase):
         self.assertEqual(chats.get(ident)["error"], "AUTH_REQUIRED")
         self.assertNotIn("turn/start", (self.root / "calls").read_text())
 
+    def test_native_model_picker_switch_and_midturn_message(self):
+        (self.root / "signed-in").touch()
+        app = self.studio()
+        models = app.accounts.status()["codex"]["models"]
+        self.assertEqual([m["model"] for m in models], ["fixture-primary", "fixture-fast"])
+        self.assertTrue(models[0]["isDefault"])
+
+        def send(prompt, req, model, ident=None):
+            return app.action("chat/send", dict(prompt=prompt, requestId=req, id=ident, model=model))
+
+        with self.assertRaises(Problem):
+            send("test", "invalid", "private-model")
+        ident = send("一", "first", "fixture-primary")["id"]
+        until(lambda: app.chats.get(ident)["status"] == "complete")
+        send("暂停测试", "second", "fixture-fast", ident)
+        until(lambda: app.chats.get(ident)["activeRequest"] == "second")
+        with self.assertRaises(Problem):
+            app.chats.steer(ident, "继续", "extra", "first")
+        with self.assertRaises(Problem):
+            app.chats.steer(ident, "拒绝补充", "rejected", "second")
+        app.chats.steer(ident, "请举例", "extra", "second")
+        until(lambda: app.chats.get(ident)["status"] == "complete")
+        self.assertEqual(app.chats.steer(ident, "请举例", "extra", "second"), app.chats.get(ident))
+        with self.assertRaises(Problem):
+            send("暂停测试", "second", "fixture-primary", ident)
+        chat = Conversations(app.core.root).get(ident)
+        self.assertEqual(chat["model"], "fixture-fast")
+        self.assertEqual(
+            [m.get("model") for m in chat["messages"] if m["role"] == "assistant"],
+            ["fixture-primary", "fixture-fast"],
+        )
+        self.assertEqual(chat["messages"][-2]["steers"], "second")
+        self.assertEqual(chat["messages"][-1]["text"], "已补充：请举例")
+        self.assertEqual(
+            (self.root / "turn-models").read_text().splitlines(), ["fixture-primary", "fixture-fast"]
+        )
+        self.assertEqual((self.root / "calls").read_text().splitlines().count("thread/start"), 1)
+
+    def test_missing_catalog_and_legacy_conversation_keep_working(self):
+        (self.root / "signed-in").touch()
+        (self.root / "no-catalog").touch()
+        app = self.studio()
+        status = app.accounts.status()["codex"]
+        self.assertTrue(status["handshake"])
+        self.assertEqual(status["modelsError"], "MODEL_LIST_UNAVAILABLE")
+        row = app.action("chat/send", {"prompt": "老会话", "requestId": "first"})
+        ident = row["id"]
+        until(lambda: app.chats.get(ident)["status"] == "complete")
+        path = app.chats.folder / (ident + ".json")
+        old = json.loads(path.read_text("utf8"))
+        old.pop("model")
+        for m in old["messages"]:
+            m.pop("model", None)
+        path.write_text(json.dumps(old), encoding="utf8")
+        restored = Conversations(app.core.root)
+        self.assertIsNone(restored.get(ident)["model"])
+        restored.send(ident, "继续", "second")
+        until(lambda: restored.get(ident)["status"] == "complete")
+        self.assertEqual(len(restored.get(ident)["messages"]), 4)
+
+    def test_repository_model_survives_handoff(self):
+        (self.root / "signed-in").touch()
+        repo = self.root / "repository"
+        base = create_fixture(repo)
+        app = self.studio()
+        form = dict(
+            repo=str(repo),
+            baseSha=base,
+            gate="events",
+            command="",
+            owned=["src/**"],
+            prompt="更新查询",
+            requestId="new",
+            profile="codex-local",
+            model="fixture-fast",
+        )
+        with patch.object(provider.sandbox, "codex_probe", return_value=False):
+            task = app.action("task/new", form)
+        self.assertEqual(task["model"], "fixture-fast")
+        self.assertEqual(task["reason"], "ISOLATION_UNAVAILABLE")
+        with patch.object(native, "antigravity_path", return_value=None):
+            exported = app.action("task/export", {"id": task["id"], "requestId": "export"})
+        self.assertEqual(exported["model"], "fixture-fast")
+        self.assertTrue(exported["handoff"])
+        self.assertEqual(app.action("task/get", {"id": task["id"]})["model"], "fixture-fast")
+
     def studio(self):
         core = Core(self.root / "data")
         self.addCleanup(core.s.db.close)
@@ -224,7 +310,7 @@ class Workbench(unittest.TestCase):
             finally:
                 client.close()
 
-        self.assertIn("开始新的工作".encode(), request("GET", "/")[1])
+        self.assertIn("今天想聊什么".encode(), request("GET", "/")[1])
         self.assertEqual(request("GET", "/", Host="example.test")[0], 403)
         headers = {
             "Content-Type": "application/json",
