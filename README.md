@@ -1,8 +1,39 @@
 # Linkgent
 
-Linkgent 在本机 Git 仓库里交接一项代码任务。Codex 通过官方 App Server 工作。用户在官方 Antigravity 打开独立副本、发起工作并确认交回。守护进程保存检查点，在冻结的候选提交上运行验收，取得用户对该 SHA 的批准后更新本地 `refs/heads/linkgent/integration`。
+Linkgent 是一个在本机运行的 Agent 工作台。打开以后，可以用自己的 ChatGPT 账号和 Codex 连续对话，也可以选一个 Git 仓库，让 Codex 和官方 Antigravity 接着完成同一项任务。
 
-运行需要 Python 3.11 或更高版本和 Git。项目使用 Python 标准库、SQLite WAL 和 Git CLI。从源码目录可以直接运行以下命令。文中的 `python` 指所选的 Python 3 解释器。
+## 下载并打开工作台
+
+```sh
+git clone https://github.com/qing1huan/Linkgent.git
+cd Linkgent
+```
+
+也可以在 GitHub 点 **Code → Download ZIP**，解压到本机。已有克隆可在项目目录运行 `git pull --ff-only`。
+
+| 系统 | 打开方式 |
+| --- | --- |
+| Windows | 在项目目录双击 **Linkgent.cmd** |
+| macOS | 在 Finder 中双击 **Linkgent.command** |
+| Linux | 在项目目录运行 `./Linkgent.command` |
+
+启动器会在默认浏览器打开本机工作台。已有 Python 3.11+ 时直接使用，缺少时会在首次启动下载并校验 uv，再安装当前用户专用的 Python 3.12。使用源码和日常对话无需安装 Node.js 或运行 pip。仓库任务还需要 Git。
+
+### 首次连接账号
+
+1. 打开侧栏 **账号连接**。在 ChatGPT 卡片点 **使用 ChatGPT 登录**。如果看到 **安装官方 Codex**，先点击安装，完成后再登录。浏览器会打开 OpenAI 的官方授权页，完成后工作台自动读取登录状态。已经用 ChatGPT 登录 Codex 的机器可以直接复用会话。
+2. 在 Antigravity 卡片点 **打开客户端登录**，在 Google 官方客户端完成登录，再回到 Linkgent 点 **我已在客户端登录**。首次安装可从卡片打开官方下载页，已有安装也可手动指定位置。工作台显示的是你对该设备登录状态的确认。
+3. 在 **工作台 → 对话** 选择 **ChatGPT · Codex**，输入消息即可连续对话。历史保存在本机，关闭页面后可以重新打开启动器，从侧栏继续。选择 **Antigravity** 会打开官方客户端，需求可一键复制，并由你在客户端发送。
+
+### 用自己的仓库工作
+
+在 **仓库任务** 中选择或输入已有提交的 Git 目录，点 **读取**，填写需求，选择已有验收或输入项目的验收命令。可展开设置允许改动的路径。选择 Codex 后点 **启动任务**，选择 Antigravity 后点 **创建并打开**。Codex 自动执行会检查个人订阅和本机沙箱，界面会显示阻塞原因以及可用的接续操作。
+
+- **Codex → Antigravity**，点 **交给 Antigravity**。工作台打开独立副本，你可以复制交接说明，在官方客户端继续编辑。
+- **Antigravity → Codex**，保存并停止编辑后，点 **预览并交回 → 交回并启动 Codex**。也可以选 **交回并验收**，直接验证当前改动。
+- 验收通过后点 **审查候选改动**。批准所见提交后，成果进入本地分支 `linkgent/integration`。原工作目录中尚未提交的改动会保留。
+
+账号凭证由两个官方客户端管理。Linkgent 的会话入口只监听本机回环地址。重新打开启动器会连接已有工作台。若从旧 CLI 版本更新且守护进程仍在运行，可在结束活动任务后重启电脑，再打开启动器。
 
 ## 复跑离线测试
 

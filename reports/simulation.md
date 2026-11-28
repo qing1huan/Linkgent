@@ -39,6 +39,25 @@ python3 -m linkgent doctor --codex linkgent-absent-codex --json
 python3 examples/rehearse.py --out ../linkgent-simulation
 ```
 
-自动化套件共 32 项。本次运行的 `simulation.json` 位于演练输出目录，包含每个方向的 runId、检查点、门禁历史、集成引用和计时。`data/artifacts/` 按摘要保存原始结构化证据。汇总时间是一次本机模拟观测。
+v0.1 自动化套件共 32 项。本次运行的 `simulation.json` 位于演练输出目录，包含每个方向的 runId、检查点、门禁历史、集成引用和计时。`data/artifacts/` 按摘要保存原始结构化证据。汇总时间是一次本机模拟观测。
+
+## v0.2 本地工作台
+
+Linux 上的 39 项自动化测试全部通过。新增用例包含官方协议模拟端的登录及取消、原生线程续聊、停止生成、重开历史、本机浏览器会话、普通 Git 仓库和人工副本交回。两个方向均重新运行至 `DONE`，集成引用与获验候选一致。
+
+| 测试仓库的交接方向 | 本次候选提交 |
+| --- | --- |
+| Codex 模拟端 → 人工副本模拟端 | `c37e58081d3d470ee9e8dc21400ba9032a0ef31f` |
+| 人工副本模拟端 → Codex 模拟端 | `babf581874415f0e0cd078d373bacf910e300474` |
+
+Chromium 真实浏览器测试连接本机服务，使用模拟账号返回值，依次完成登录、两轮对话、刷新后恢复、选择测试仓库、交回改动、查看差异和批准候选。390 像素视口下的菜单和页面宽度也通过检查。
+
+```sh
+python tests/smoke_launcher.py
+python -m unittest discover -v
+python examples/rehearse.py --out ../linkgent-studio-simulation
+# 可选，测试环境需有 Python Playwright 和 Chromium
+python tests/browser_studio.py --chromium /usr/bin/chromium
+```
 
 [真机联调报告](live.md) · [本机运行说明](../README.md)

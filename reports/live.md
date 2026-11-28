@@ -27,6 +27,14 @@ python3 examples/live.py report --out /workspace/Linkgent-evidence/live
 
 Codex 的原生状态目录在默认云沙箱中为只读。本次原生探测使用了限定到该目录的写权限，认证仍由官方 CLI 管理。`doctor` 实测 Codex 沙箱预检失败，通用命令门禁的 bubblewrap 预检也失败。Windows、macOS 的原生登录、进程树、文件锁、换行和双向交接仍待测。
 
+## v0.2 启动与官方协议实测
+
+在 Linux x86-64 上，启动器实际下载了固定版本的 uv 和私有 Python 3.12，并在仅提供系统基础工具的 PATH 下成功启动工作台。使用现有 Python 再次打开启动器也通过，工作台复用了同一个本机服务。
+
+应用的安装器实际下载并校验 OpenAI 发布的完整 Codex 0.172.0 包。用这份原生程序执行 `initialize` 和 `account/read`，认证类型为 `chatgpt`，个人套餐为 `unknown`。原生 `account/login/start` 返回通过官方域名检查的 HTTPS 授权页，随后 `account/login/cancel` 返回 `canceled`。工作台的真实对话配置成功执行 `thread/start`，此次检查在提交模型请求前结束。
+
+此设备缺少官方 Antigravity 桌面客户端，个人付费身份和仓库执行沙箱也仍待验证。工作台未在此设备完成个人账号授权回调或真实模型回复。真实订阅双向交接仍为 **0/2**。
+
 ## 完成真机验收
 
 在能识别个人订阅并通过沙箱预检的同一台设备上运行两个官方客户端。用 `examples/live.py prepare` 创建两份相同基线的仓库。在官方 Antigravity 打开输出的 `directory`，亲自发起修改并保存。确认返回时记录客户端版本和所用个人订阅。Codex 起步的方向需先观察到模型读取契约并产生稳定改动。

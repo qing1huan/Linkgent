@@ -15,6 +15,7 @@ from pathlib import Path
 
 from .common import Problem, encoded, private_dir, publish, require, uid
 from .core import Core
+from . import native
 
 MAX_MESSAGE = 2 << 20
 
@@ -96,7 +97,7 @@ def control(root, cmd, args):
     flags = (
         {"start_new_session": True}
         if os.name != "nt"
-        else {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+        else {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
     )
     subprocess.Popen(
         [
@@ -138,11 +139,14 @@ def serve(root):
         keyfile = root / "control.key"
         if not keyfile.exists():
             publish(keyfile, secrets.token_bytes(32))
+        native.enable_managed_tools(root)
         core = Core(root, tools)
         core.recover()
+        studio = None
         stop = threading.Event()
 
         def listen(listener, is_tool):
+            nonlocal studio
             while not stop.is_set():
                 try:
                     conn = listener.accept()
@@ -152,7 +156,13 @@ def serve(root):
                         try:
                             msg = json.loads(conn.recv_bytes(MAX_MESSAGE))
                             cmd, args = msg["command"], msg["args"]
-                            if cmd == "_shutdown" and not is_tool:
+                            if cmd == "studio-open" and not is_tool:
+                                if studio is None:
+                                    from .studio import Studio
+
+                                    studio = Studio(core)
+                                response = {"url": studio.launch_url()}
+                            elif cmd == "_shutdown" and not is_tool:
                                 response = {"stopping": True}
                                 stop.set()
                             else:
@@ -185,6 +195,8 @@ def serve(root):
                 threading.Thread(target=listen, args=(listener, is_tool), daemon=True).start()
             while not stop.wait(0.1):
                 core.pump()
+            if studio:
+                studio.close()
             with core.lock:
                 for run in list(core.managed.values()):
                     run.stop()

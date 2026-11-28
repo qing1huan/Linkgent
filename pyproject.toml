@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "linkgent"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local, subscription-aware Git task handoffs"
 requires-python = ">=3.11"
 dependencies = []
@@ -14,3 +14,6 @@ linkgent = "linkgent.cli:main"
 
 [tool.setuptools]
 packages = ["linkgent"]
+
+[tool.setuptools.package-data]
+linkgent = ["web/*.html", "web/*.css", "web/*.js"]

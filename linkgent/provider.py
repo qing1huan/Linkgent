@@ -11,7 +11,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import sandbox
+from . import __version__, sandbox
 from .process import Tree
 from .common import Problem, require
 
@@ -127,15 +127,18 @@ class Wire:
                 notify(msg)
         raise Problem("PROVIDER_TIMEOUT", method)
 
-    def handshake(self):
+    def initialize(self):
         self.call(
             "initialize",
             {
-                "clientInfo": {"name": "linkgent", "version": "0.1.0"},
+                "clientInfo": {"name": "linkgent", "version": __version__},
                 "capabilities": {"experimentalApi": True},
             },
         )
         self.send({"method": "initialized"})
+
+    def handshake(self):
+        self.initialize()
         info = account_info(self.call("account/read", {"refreshToken": False}))
         if info["auth"] == "chatgpt" and info["plan"] in (None, "unknown"):
             try:

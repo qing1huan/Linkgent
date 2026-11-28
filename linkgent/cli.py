@@ -1,15 +1,15 @@
 import argparse
 import json
-import os
 import platform
 import shutil
 import sqlite3
 import subprocess
 import sys
 import tempfile
+import webbrowser
 from pathlib import Path
 
-from . import ipc, mcp, provider, sandbox
+from . import ipc, mcp, native, provider, sandbox
 from .common import Problem, data_path, require
 
 
@@ -22,12 +22,7 @@ def doctor(simulated=False, exe="codex"):
             if simulated
             else provider.probe(exe)
         )
-        native = None if simulated or not codex["executable"] else sandbox.codex_probe(exe, work)
-    apps = ["/Applications/Antigravity.app", str(Path.home() / "Applications/Antigravity.app")]
-    if os.name == "nt":
-        apps += [
-            str(Path(os.environ.get("LOCALAPPDATA", ".")) / "Programs/Antigravity/Antigravity.exe")
-        ]
+        codex_sandbox = None if simulated or not codex["executable"] else sandbox.codex_probe(exe, work)
     return dict(
         platform=platform.platform(),
         python=platform.python_version(),
@@ -37,15 +32,11 @@ def doctor(simulated=False, exe="codex"):
         else None,
         profile="simulated" if simulated else "codex-local",
         codex=codex,
-        codexSandbox=native,
+        codexSandbox=codex_sandbox,
         externalGateSandbox=sandbox.probe(),
         queryGate="sqlite-authorizer",
         antigravity={
-            "clientDetected": bool(
-                shutil.which("antigravity")
-                or shutil.which("agy")
-                or any(Path(p).exists() for p in apps)
-            ),
+            "clientDetected": bool(native.antigravity_path() or shutil.which("agy")),
             "mode": "user-operated",
             "subscription": "unverified",
         },
@@ -64,6 +55,10 @@ def parser():
             sub.add_argument("task")
         return sub
 
+    ui = cmd(top, "studio")
+    ui.add_argument(
+        "--no-open", action="store_true", help="Print the private launch URL without opening a browser"
+    )
     sub = cmd(top, "doctor")
     sub.add_argument("--simulated", action="store_true")
     sub.add_argument("--codex", default="codex")
@@ -130,6 +125,8 @@ def parser():
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv:
+        argv = ["studio"]
     machine = "--json" in argv
     request = None
     if "--request-id" in argv:
@@ -149,8 +146,32 @@ def main(argv=None):
         if cmd == "_serve":
             ipc.serve(root)
             return 0
-        if cmd == "doctor":
-            result = doctor(args["simulated"], args["codex"])
+        if cmd == "studio":
+            try:
+                result = ipc.control(root, "studio-open", {})
+            except Problem as exc:
+                if exc.code in ("INVALID_REQUEST", "UNKNOWN_COMMAND"):
+                    raise Problem(
+                        "OLD_DAEMON",
+                        "Finish active tasks, then restart your computer or stop the previous Linkgent daemon and reopen the launcher.",
+                    ) from None
+                raise
+            if not args["no_open"] and webbrowser.open_new_tab(result["url"]):
+                result = {"opened": True}
+            elif not machine:
+                print("Open this private URL in the browser on this computer:")
+                print(result["url"])
+                if not args["no_open"] and sys.stdin.isatty():
+                    input("Press Enter after opening the link.")
+                return 0
+        elif cmd == "doctor":
+            native.enable_managed_tools(root)
+            exe = (
+                (native.codex_executable(root) or args["codex"])
+                if args["codex"] == "codex"
+                else args["codex"]
+            )
+            result = doctor(args["simulated"], exe)
         else:
             args.pop("group", None)
             args.pop("subcommand", None)

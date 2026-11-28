@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Linkgent · 本地工作台</title>
+    <link rel="stylesheet" href="/app.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <aside class="sidebar" id="sidebar" aria-label="侧边栏">
+      <a class="brand" href="#home" aria-label="Linkgent 首页"
+        ><i class="brand-mark" aria-hidden="true"></i>Linkgent</a
+      >
+      <button class="new-work" id="newWork"><span aria-hidden="true">＋</span> 新建会话</button>
+      <nav aria-label="工作台导航">
+        <button id="navHome" class="nav-item current">
+          <i class="nav-icon home-icon" aria-hidden="true"></i>工作台
+        </button>
+        <button id="navAccounts" class="nav-item">
+          <i class="nav-icon accounts-icon" aria-hidden="true"></i>账号连接
+        </button>
+      </nav>
+      <div class="recents">
+        <h2>最近会话</h2>
+        <div id="recentList"></div>
+      </div>
+      <div class="sidebar-bottom">
+        <i class="local-mark" aria-hidden="true"></i>
+        <div><b>本地工作区</b><small id="version">Linkgent</small></div>
+      </div>
+    </aside>
+    <button type="button" id="menuBackdrop" aria-label="关闭菜单" hidden></button>
+    <main>
+      <header class="topbar">
+        <div class="breadcrumbs">
+          <button id="menu" aria-label="打开菜单" aria-controls="sidebar" aria-expanded="false">☰</button
+          ><span>Linkgent</span><i>/</i><b id="crumb">工作台</b>
+        </div>
+        <span class="connection" id="serverStatus" role="status"><i></i>连接中</span>
+      </header>
+      <div class="content">
+        <section id="home" class="screen" aria-label="对话工作区">
+          <div id="welcome" class="page-heading">
+            <h1>开始新的工作</h1>
+            <p>在本机与 Agent 对话，或让它们接续一项仓库任务。</p>
+          </div>
+          <div id="chatHeading" class="page-heading" hidden>
+            <p class="overline">CHATGPT · CODEX</p>
+            <h1 id="chatTitle">对话</h1>
+          </div>
+          <div id="messages" class="messages" aria-label="会话消息" hidden></div>
+          <form id="composer" class="composer">
+            <div class="compose-tabs" id="modeTabs" role="group" aria-label="工作模式">
+              <button type="button" id="modeChat" aria-pressed="true">对话</button
+              ><button type="button" id="modeTask" aria-pressed="false">仓库任务</button>
+            </div>
+            <div id="projectForm" class="project-form" hidden>
+              <label for="repoPath">本地 Git 仓库</label>
+              <div class="row">
+                <input id="repoPath" placeholder="选择目录，或输入本机绝对路径" /><button
+                  type="button"
+                  id="browseRepo"
+                  class="secondary"
+                >
+                  选择目录</button
+                ><button type="button" id="loadRepo" class="secondary">读取</button>
+              </div>
+              <small id="repoBaseline">从已提交的基线创建独立工作副本。</small>
+              <div id="gateForm" hidden>
+                <label for="gateChoice">验收方式</label
+                ><select id="gateChoice"></select>
+                <input
+                  id="gateCommand"
+                  aria-label="验收命令"
+                  placeholder="输入项目的验收命令，例如 npm test"
+                />
+                <details>
+                  <summary>允许修改的路径</summary>
+                  <input id="owned" aria-label="允许修改的路径，多个模式以逗号分隔" value="**" /><small
+                    >多个模式以逗号分隔。** 表示整个仓库，项目契约和凭证受保护。</small
+                  >
+                </details>
+              </div>
+            </div>
+            <label class="sr-only" for="prompt">消息或任务需求</label>
+            <textarea
+              id="prompt"
+              rows="4"
+              maxlength="32000"
+              placeholder="想让 Agent 帮你做什么？"
+            ></textarea>
+            <div class="compose-footer">
+              <label class="agent-select"
+                ><i class="agent-dot" aria-hidden="true"></i><span class="sr-only">执行端</span
+                ><select id="agent">
+                  <option value="codex-local">ChatGPT · Codex</option>
+                  <option value="antigravity-interactive">Antigravity</option>
+                </select></label
+              >
+              <div class="send-side">
+                <small id="shortcut">Ctrl / ⌘ + Enter</small
+                ><button id="send" class="primary" type="submit">
+                  发送 <span aria-hidden="true">↑</span></button
+                ><button type="button" class="secondary" id="stopChat" hidden>停止生成</button>
+              </div>
+            </div>
+          </form>
+          <div class="providers-summary" id="summary">
+            <div class="section-line">
+              <h2>执行端</h2>
+              <button class="text-btn" id="manageAccounts">管理连接 ↗</button>
+            </div>
+            <div class="provider-grid">
+              <button id="quickCodex" class="provider-tile">
+                <i class="badge-icon codex-icon" aria-hidden="true">›_</i
+                ><span><strong>ChatGPT</strong><small>Codex 官方会话</small></span
+                ><em id="miniCodex" class="pill">检测中</em>
+              </button>
+              <button id="quickAg" class="provider-tile">
+                <i class="badge-icon ag-icon" aria-hidden="true">∧</i
+                ><span><strong>Antigravity</strong><small>官方客户端交接</small></span
+                ><em id="miniAg" class="pill">检测中</em>
+              </button>
+            </div>
+          </div>
+        </section>
+        <section id="accounts" class="screen" hidden>
+          <div class="page-heading">
+            <h1>账号连接</h1>
+            <p>在官方页面完成账号授权，随后回到工作台。</p>
+          </div>
+          <div class="account-card">
+            <div class="account-title">
+              <i class="badge-icon codex-icon" aria-hidden="true">›_</i>
+              <div>
+                <h2>ChatGPT</h2>
+                <small>OpenAI Codex</small>
+              </div>
+              <span id="codexStatus" class="pill">检测中</span>
+            </div>
+            <p id="codexDetail"></p>
+            <progress id="installProgress" max="100" hidden></progress>
+            <div class="actions">
+              <button id="codexConnect" class="primary">使用 ChatGPT 登录</button
+              ><a id="authLink" class="secondary" target="_blank" rel="noreferrer" hidden
+                >继续官方授权 ↗</a
+              ><button id="cancelLogin" class="secondary" hidden>取消登录</button
+              ><button id="refresh" class="text-btn">重新检测</button>
+            </div>
+            <a
+              id="codexHelp"
+              class="small-link"
+              href="https://developers.openai.com/codex/quickstart/"
+              target="_blank"
+              rel="noreferrer"
+              >官方安装说明 ↗</a
+            >
+          </div>
+          <div class="account-card">
+            <div class="account-title">
+              <i class="badge-icon ag-icon" aria-hidden="true">∧</i>
+              <div>
+                <h2>Antigravity</h2>
+                <small>Google 官方客户端</small>
+              </div>
+              <span id="agStatus" class="pill">检测中</span>
+            </div>
+            <p id="agDetail">登录在官方客户端内完成。</p>
+            <div class="actions">
+              <button id="agConnect" class="primary">打开客户端登录 ↗</button
+              ><button id="agConfirm" class="secondary" hidden>我已在客户端登录</button
+              ><a
+                id="agDownload"
+                class="secondary"
+                href="https://antigravity.google/download"
+                target="_blank"
+                rel="noreferrer"
+                >下载官方客户端 ↗</a
+              ><button id="agLocate" class="text-btn">指定安装位置</button>
+            </div>
+          </div>
+          <button id="backHome" class="text-btn back">← 返回工作台</button>
+        </section>
+        <section id="task" class="screen" hidden>
+          <div class="page-heading">
+            <h1 id="taskTitle">仓库任务</h1>
+            <p class="mono" id="taskRepo"></p>
+          </div>
+          <div class="account-card">
+            <div class="section-line">
+              <h2>任务进度</h2>
+              <span id="taskState" class="pill"></span>
+            </div>
+            <p id="taskReason"></p>
+            <div id="taskControls" class="actions"></div>
+          </div>
+          <div class="account-card" id="handoffCard" hidden>
+            <h2>人工交接</h2>
+            <p>在官方 Antigravity 发起工作，保存文件并停止编辑后，预览返回的改动。</p>
+            <code id="handoffPath" class="path"></code>
+            <div class="actions">
+              <button id="reopen" class="secondary">打开交接目录 ↗</button
+              ><button id="copyBrief" class="secondary">复制需求</button
+              ><button id="preview" class="primary">预览并交回</button>
+            </div>
+          </div>
+          <div class="account-card">
+            <h2>任务需求</h2>
+            <p id="taskPrompt" class="verbatim"></p>
+            <small id="taskBase" class="mono"></small>
+          </div>
+          <div class="account-card" id="gateCard" hidden>
+            <h2>验收结果</h2>
+            <div id="checks"></div>
+          </div>
+          <div class="account-card">
+            <h2>活动记录</h2>
+            <ol id="events" class="events"></ol>
+          </div>
+        </section>
+      </div>
+    </main>
+    <dialog id="modal" aria-labelledby="modalTitle">
+      <div class="dialog-head">
+        <h2 id="modalTitle"></h2>
+        <button id="closeModal" class="close" aria-label="关闭窗口">×</button>
+      </div>
+      <div id="modalBody"></div>
+      <div id="modalActions" class="actions"></div>
+    </dialog>
+    <div id="notice" class="toast" role="status" hidden></div>
+  </body>
+</html>

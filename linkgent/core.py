@@ -10,7 +10,7 @@ import subprocess
 import threading
 from pathlib import Path
 
-from . import gates, git, provider
+from . import gates, git, native, provider, studio_tasks
 from .common import Problem, artifact, digest, encoded, now, publish, read_artifact, require, uid
 from .store import Store
 
@@ -367,7 +367,8 @@ class Core:
             return self.export(t)
         if profile == "codex-local":
             require(a.get("authorize"), "CONSENT_REQUIRED", "Authorize this task's managed Codex run")
-            auth = provider.probe()
+            exe = native.codex_executable(self.root) or "codex"
+            auth = provider.probe(exe)
             self.s.event(t["id"], "codex_probe", **auth)
             if not auth["eligible"] or not auth["handshake"]:
                 t["providerStatus"] = auth
@@ -388,10 +389,11 @@ class Core:
                 self.tools_endpoint,
                 t["id"],
                 lambda k, d: self.notices.put((t["id"], rid, k, d)),
+                exe=exe,
                 handoff_after_edit=a.get("handoffAfterEdit", False),
             )
             try:
-                native = session.start()
+                session_info = session.start()
             except (Problem, OSError) as exc:
                 session.stop()
                 self.s.put("UPDATE runs SET stopped=? WHERE id=?", now(), rid)
@@ -403,7 +405,7 @@ class Core:
                 "native_session",
                 runId=rid,
                 startingSnapshotSha=handoff["snapshotSha"],
-                **native,
+                **session_info,
             )
             self.managed[rid] = session
         self.s.put("INSERT INTO leases VALUES(?,?,?,?)", t["id"], rid, t["epoch"], now() + 300)
@@ -1173,6 +1175,8 @@ class Core:
     def dispatch(self, cmd, a, token, tools_only):
         if tools_only:
             return self.mcp(token, cmd, a)
+        if cmd == "studio-create":
+            return studio_tasks.create_task(self, a)
         if cmd == "init":
             return self.register(a)
         if cmd == "create":
