@@ -33,7 +33,9 @@ Codex 的原生状态目录在默认云沙箱中为只读。本次原生探测�
 
 应用的安装器实际下载并校验 OpenAI 发布的完整 Codex 0.172.0 包。用这份原生程序执行 `initialize` 和 `account/read`，认证类型为 `chatgpt`，个人套餐为 `unknown`。原生 `account/login/start` 返回通过官方域名检查的 HTTPS 授权页，随后 `account/login/cancel` 返回 `canceled`。工作台的真实对话配置成功执行 `thread/start`，此次检查在提交模型请求前结束。
 
-此设备缺少官方 Antigravity 桌面客户端，个人付费身份和仓库执行沙箱也仍待验证。工作台未在此设备完成个人账号授权回调或真实模型回复。真实订阅双向交接仍为 **0/2**。
+在 GitHub 的 Windows、macOS 和 Ubuntu 干净运行器上，也分别通过了启动、重开、安装官方 Codex、原生账户读取、取得官方 HTTPS 授权页和取消授权。Windows 另从没有 Python 的 PATH、含中文及空格的目录下载安装私有 Python，并成功重开工作台。运行器在授权页发出后取消流程，未使用个人订阅。[三平台运行记录](https://github.com/qing1huan/Linkgent/actions/runs/46113258305)
+
+本次 Linux 开发设备缺少官方 Antigravity 桌面客户端，个人付费身份和仓库执行沙箱也仍待验证。工作台未在此设备完成个人账号授权回调或真实模型回复。真实订阅双向交接仍为 **0/2**。
 
 ## 完成真机验收
 
