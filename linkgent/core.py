@@ -374,6 +374,7 @@ class Core:
                 t["providerStatus"] = auth
                 self.save(t, "WAITING_USER", "AUTH_REQUIRED")
                 return self.status(t)
+            native.enable_managed_tools(self.root, exe)
         handoff, _ = self.snapshot(t)
         work = self.root / "runs" / uid()
         git.independent(self.vault(t), self.repo(t["repo"])["format"], handoff, work)

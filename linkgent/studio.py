@@ -39,7 +39,7 @@ class Studio:
         return self.origin + "/#session=" + self.token
 
     def close(self):
-        self.accounts.cancel.set()
+        self.accounts.close()
         self.chats.close()
         self.server.shutdown()
         self.server.server_close()
@@ -58,11 +58,9 @@ class Studio:
         if cmd in ("accounts/refresh", "codex/install", "codex/login"):
             self.accounts.begin(cmd.split("/")[1])
             return self.accounts.status()
-        if cmd == "codex/cancel-login":
-            with self.accounts.lock:
-                require(self.accounts.job == "login", "WRONG_STATE", "No pending login")
-                self.accounts.cancel.set()
-            return {}
+        if cmd in ("codex/cancel-login", "codex/cancel-install"):
+            self.accounts.stop(cmd.removeprefix("codex/cancel-"))
+            return self.accounts.status()
         if cmd in ("antigravity/open", "antigravity/confirm", "antigravity/locate"):
             return self.accounts.ag(cmd.split("/")[1], a.get("path"))
         if cmd == "chat/send":

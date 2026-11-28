@@ -56,7 +56,8 @@ class Accounts:
                     error=self.error,
                     url=self.url,
                     percent=self.percent,
-                    installed=bool(native.codex_executable(self.root)),
+                    installed=bool(self.info.get("executable")),
+                    stopping=self.job in ("login", "install") and self.cancel.is_set(),
                 ),
                 "antigravity": {
                     "installed": bool(ag),
@@ -78,10 +79,29 @@ class Accounts:
     def _work(self, kind):
         wire = None
         try:
-            if kind == "install":
-                native.install_codex(self.root, self._progress)
-                native.enable_managed_tools(self.root)
+            if kind in ("install", "refresh"):
+                native.windows_package_roots.cache_clear()
             exe = native.codex_executable(self.root)
+            if kind == "install":
+                # Recheck before downloading; the desktop app may have been opened since the last scan.
+                if exe:
+                    info = provider.probe(exe)
+                    if info["handshake"]:
+                        with self.lock:
+                            require(not self.cancel.is_set(), "INSTALL_CANCELLED", "Download stopped")
+                            self.info = info
+                            self.job = "refresh"
+                        native.enable_managed_tools(self.root, exe)
+                        return
+                require(not self.cancel.is_set(), "INSTALL_CANCELLED", "Download stopped")
+                with native.prepared_codex(self.root, self._progress, self.cancel) as (stage, dest):
+                    # Stop and publish are serialized: an accepted stop can never install the package.
+                    with self.lock:
+                        require(not self.cancel.is_set(), "INSTALL_CANCELLED", "Download stopped")
+                        if stage is not None:
+                            stage.rename(dest)
+                        self.job, self.percent = "refresh", 100
+                exe = native.codex_executable(self.root)
             if not exe:
                 with self.lock:
                     self.info = {"status": "missing_cli", "auth": "unknown", "eligible": False}
@@ -128,12 +148,21 @@ class Accounts:
                 else:
                     raise Problem("LOGIN_TIMEOUT", "Login timed out")
             info = provider.probe(exe)
+            if info["handshake"]:
+                native.enable_managed_tools(self.root, exe)
             with self.lock:
                 self.info = info
         except (Problem, OSError, EOFError, ValueError, RuntimeError, tarfile.TarError) as exc:
             with self.lock:
-                self.error = getattr(
-                    exc, "code", "INSTALL_FAILED" if kind == "install" else "LOGIN_FAILED"
+                fallback = {
+                    "install": "INSTALL_FAILED",
+                    "login": "LOGIN_FAILED",
+                    "refresh": "PROBE_FAILED",
+                }
+                self.error = (
+                    "INSTALL_CANCELLED"
+                    if self.job == "install" and self.cancel.is_set()
+                    else getattr(exc, "code", fallback[kind])
                 )
         finally:
             if wire:
@@ -141,6 +170,18 @@ class Accounts:
                     wire.close()
             with self.lock:
                 self.job, self.url = "", None
+
+    def stop(self, kind):
+        with self.lock:
+            require(self.job == kind, "WRONG_STATE", "This operation has already ended")
+            self.cancel.set()
+
+    def close(self):
+        with self.lock:
+            self.cancel.set()
+            installing = self.thread if self.job == "install" else None
+        if installing:
+            installing.join(timeout=8)
 
     def _progress(self, value):
         with self.lock:

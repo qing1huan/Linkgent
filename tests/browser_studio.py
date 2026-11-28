@@ -17,7 +17,7 @@ from examples.fixture import SOURCE, create_fixture
 from linkgent import git, native
 from linkgent.core import Core
 from linkgent.studio import Studio
-from tests.test_studio import FIX, offline_provider
+from tests.test_studio import FIX, offline_provider, stalled_download
 
 
 def exercise(executable, screenshots=None):
@@ -60,6 +60,19 @@ def exercise(executable, screenshots=None):
             screenshots.mkdir(parents=True, exist_ok=True)
             page.screenshot(path=str(screenshots / "home.png"))
         page.locator("#navAccounts").click()
+        with (
+            patch.object(native, "codex_executable", return_value=None),
+            patch.object(native, "_download_worker", stalled_download),
+        ):
+            page.locator("#refresh").click()
+            expect(page.locator("#codexStatus")).to_have_text("未找到运行程序")
+            page.get_by_role("button", name="下载独立 Codex（约 200 MB）").click()
+            expect(page.locator("#installProgress")).to_have_attribute("value", "12", timeout=15000)
+            page.get_by_role("button", name="停止下载").click()
+            expect(page.locator("#codexDetail")).to_contain_text("下载已停止")
+            assert not list((core.root / "tools").iterdir())
+        page.locator("#refresh").click()
+        expect(page.locator("#codexStatus")).to_have_text("待登录")
         page.locator("#codexConnect").click()
         expect(page.locator("#codexStatus")).to_have_text("已登录", timeout=15000)
         assert urls == ["https://auth.openai.com/fixture"]
@@ -104,7 +117,7 @@ def exercise(executable, screenshots=None):
             page.screenshot(path=str(screenshots / "mobile.png"))
         assert not errors, errors
         print(
-            "Browser passed: provider fixtures, two chat turns, reload, Git handoff, approval and mobile navigation."
+            "Browser passed: stopping a stalled download, provider fixtures, two chat turns, reload, Git handoff, approval and mobile navigation."
         )
 
 

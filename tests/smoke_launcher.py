@@ -72,7 +72,7 @@ def smoke(private_python=False):
             )
             with urllib.request.urlopen(request, timeout=8) as reply:
                 state = json.load(reply)["result"]
-            assert state["version"] == "0.2.0" and state["recent"] == []
+            assert state["version"] == "0.2.1" and state["recent"] == []
         finally:
             subprocess.run(
                 [sys.executable, "-I", str(ROOT / "linkgent/entry.py"), "_shutdown", "--json"],

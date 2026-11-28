@@ -1,5 +1,6 @@
 import http.client
 import json
+import os
 import sys
 import tempfile
 import time
@@ -46,6 +47,64 @@ def until(check, timeout=10):
     raise AssertionError("Timed out waiting for local state")
 
 
+def stalled_download(folder, sender):
+    # Hold an actual worker open, like a network read that has not returned.
+    (folder / "partial.tgz").write_bytes(b"partial")
+    sender.send(("progress", 12))
+    time.sleep(60)
+
+
+def ready_download(folder, sender):
+    binary = folder / "package/bin" / ("codex.exe" if os.name == "nt" else "codex")
+    binary.parent.mkdir(parents=True)
+    binary.write_bytes(b"fixture")
+    sender.send(("ready", None))
+
+
+class DesktopDiscovery(unittest.TestCase):
+    def test_windows_desktop_without_path_and_registered_store_on_other_drive(self):
+        with tempfile.TemporaryDirectory(prefix="桌面 ") as tmp:
+            root = Path(tmp).resolve()
+            cache = root / "local/OpenAI/Codex/bin"
+            packaged = root / "other volume/WindowsApps/OpenAI.Codex/app/resources/codex.exe"
+            staged = cache / ".staging-012345/codex.exe"
+            gui = packaged.parent.parent / "Codex.exe"
+            for entry in (packaged, staged, gui):
+                entry.parent.mkdir(parents=True, exist_ok=True)
+                entry.touch()
+                entry.chmod(0o755)
+            with (
+                patch.object(native.platform, "system", return_value="Windows"),
+                patch.dict(os.environ, {"LOCALAPPDATA": str(root / "local")}),
+                patch.object(native, "windows_package_roots", return_value=(packaged.parents[2],)),
+                patch.object(native.shutil, "which", return_value=None),
+                patch.object(Path, "home", return_value=root / "home"),
+            ):
+                self.assertEqual(native.codex_executable(root / "private"), str(packaged))
+                cache_binary = cache / "fb2111b91430cb17/codex.exe"
+                cache_binary.parent.mkdir()
+                cache_binary.touch()
+                cache_binary.chmod(0o755)
+                self.assertEqual(native.codex_executable(root / "private"), str(cache_binary))
+                cache_binary.unlink()
+                packaged.unlink()
+                self.assertIsNone(native.codex_executable(root / "private"))
+
+    def test_renamed_mac_desktop_bundle_in_user_applications(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            exe = root / "Applications/ChatGPT.app/Contents/Resources/codex"
+            exe.parent.mkdir(parents=True)
+            exe.touch()
+            exe.chmod(0o755)
+            with (
+                patch.object(native.platform, "system", return_value="Darwin"),
+                patch.object(Path, "home", return_value=root),
+                patch.object(native.shutil, "which", return_value=None),
+            ):
+                self.assertEqual(native.codex_executable(root / "private"), str(exe))
+
+
 class Workbench(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -75,6 +134,42 @@ class Workbench(unittest.TestCase):
         until(lambda: not a.status()["codex"]["job"])
         self.assertEqual(a.status()["codex"]["error"], "LOGIN_CANCELLED")
         self.assertIn("account/login/cancel", (self.root / "calls").read_text())
+
+    def test_detected_chatgpt_session_skips_download_and_login(self):
+        (self.root / "signed-in").touch()
+        app = self.studio()
+        with patch.object(native, "prepared_codex", side_effect=AssertionError("Unexpected download")):
+            app.action("codex/install", {})
+            until(lambda: not app.accounts.status()["codex"]["job"])
+        self.assertEqual(app.accounts.status()["codex"]["auth"], "chatgpt")
+        self.assertNotIn("account/login/start", (self.root / "calls").read_text())
+
+    def test_stop_stalled_install_cleans_staging_and_allows_retry(self):
+        app = self.studio()
+        tools = app.core.root / "tools"
+        tools.mkdir()
+        other = tools / "keep"
+        other.write_bytes(b"untouched")
+        dest = tools / native.CODEX_VERSION / "bin" / ("codex.exe" if os.name == "nt" else "codex")
+        (self.root / "signed-in").touch()
+        with patch.object(
+            native,
+            "codex_executable",
+            side_effect=lambda root: sys.executable if dest.exists() else None,
+        ):
+            with patch.object(native, "_download_worker", stalled_download):
+                app.action("codex/install", {})
+                until(lambda: app.accounts.status()["codex"]["percent"] == 12)
+                self.assertIn(app.action("codex/cancel-install", {})["codex"]["job"], ("install", ""))
+                until(lambda: not app.accounts.status()["codex"]["job"])
+                self.assertEqual(app.accounts.status()["codex"]["error"], "INSTALL_CANCELLED")
+                self.assertEqual(list(tools.iterdir()), [other])
+            with patch.object(native, "_download_worker", ready_download):
+                app.action("codex/install", {})
+                until(lambda: not app.accounts.status()["codex"]["job"])
+                self.assertEqual(dest.read_bytes(), b"fixture")
+                self.assertEqual(app.accounts.status()["codex"]["auth"], "chatgpt")
+        self.assertEqual(other.read_bytes(), b"untouched")
 
     def test_native_chat_stream_resume_stop_and_reload(self):
         chats = Conversations(self.root)

@@ -165,12 +165,13 @@ def main(argv=None):
                     input("Press Enter after opening the link.")
                 return 0
         elif cmd == "doctor":
-            native.enable_managed_tools(root)
             exe = (
                 (native.codex_executable(root) or args["codex"])
                 if args["codex"] == "codex"
                 else args["codex"]
             )
+            if not args["simulated"]:
+                native.enable_managed_tools(root, exe)
             result = doctor(args["simulated"], exe)
         else:
             args.pop("group", None)

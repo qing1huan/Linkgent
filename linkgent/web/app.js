@@ -23,7 +23,8 @@ let viewGeneration = 0,
   repoGeneration = 0;
 const errors = {
   SESSION_REQUIRED: "请通过本机的 Linkgent 启动器重新打开工作台。",
-  MISSING_CODEX: "请先在账号连接中安装官方 Codex。",
+  MISSING_CODEX: "请到账号连接重新检测本机的 Codex 运行程序。",
+  INSTALL_CANCELLED: "下载已停止。可以重新检测桌面应用中的 Codex。",
   AUTH_REQUIRED: "请先连接 ChatGPT。仓库自动执行还需要确认个人订阅。",
   NO_ANTIGRAVITY: "尚未找到 Antigravity。请安装官方客户端，或在账号连接中指定位置。",
   INVALID_CLIENT: "请选择已安装的 Antigravity 应用或可执行文件。",
@@ -51,6 +52,7 @@ const errors = {
   STALE_REVIEW: "候选已变化，请重新审查。",
   STALE_DECISION: "事项版本已变化，请重新打开。",
   ISOLATION_UNAVAILABLE: "本机执行沙箱预检未通过。可转为官方客户端人工交接。",
+  PROBE_FAILED: "请重新检测本机 Codex 的连接状态。",
   NATIVE_STATE_READ_ONLY: "Codex 无法写入自己的本机状态目录。",
   MCP_UNAVAILABLE: "受管 Codex 会话未发现任务工具。",
   PROVIDER_TIMEOUT: "官方服务响应超时，可以重试。",
@@ -257,52 +259,60 @@ function renderAccounts() {
   const a = snapshot.accounts.codex,
     g = snapshot.accounts.antigravity;
   const signed = a.auth === "chatgpt",
-    checking = a.job === "refresh";
-  const label =
-    a.job === "install"
-      ? "安装中"
-      : a.job === "login"
-        ? "等待授权"
-        : checking
-          ? "检测中"
-          : signed
-            ? "已登录"
-            : !a.installed
-              ? "待安装"
-              : "待登录";
-  pill($("miniCodex"), label, signed ? "good" : "");
-  pill($("codexStatus"), label, signed ? "good" : "");
+    checking = a.job === "refresh",
+    installing = a.job === "install";
+  const checkedAccount = Boolean(a.handshake);
+  let label, detail;
+  if (a.stopping) {
+    label = "正在停止";
+    detail = installing ? "正在停止下载并清理临时文件。" : "正在取消本次授权。";
+  } else if (installing) {
+    label = "下载中";
+    detail = "正在下载并校验独立 Codex 运行程序，约 200 MB。";
+  } else if (a.job === "login") {
+    label = "等待授权";
+    detail = "请在 OpenAI 官方授权页继续。";
+  } else if (checking || a.status === "checking") {
+    label = "检测中";
+    detail = "正在查找本机已有的 Codex 并读取账号状态。";
+  } else if (signed) {
+    label = "已登录";
+    detail =
+      "可直接使用本机已登录的 ChatGPT 账号。" +
+      (a.eligible ? "个人套餐 " + a.plan + "。" : "仓库自动执行还需确认个人订阅。");
+  } else if (!a.installed) {
+    label = "未找到运行程序";
+    detail =
+      "Linkgent 暂未找到可调用的 Codex。若已使用新版 ChatGPT 桌面应用，可打开其中的 Codex 后点重新检测。";
+  } else if (!checkedAccount) {
+    label = "连接异常";
+    detail = "已找到本机 Codex，读取登录状态失败。" + friendly(a.status, "请重新检测。");
+  } else {
+    label = "待登录";
+    detail =
+      a.auth === "apiKey"
+        ? "当前 Codex 使用 API 认证，可选择已有 ChatGPT 账号授权。"
+        : "Codex 需要一次官方授权，可以使用你现有的 ChatGPT 账号。";
+  }
+  pill($("miniCodex"), label, signed && !a.job ? "good" : "");
+  pill($("codexStatus"), label, signed && !a.job ? "good" : "");
   const glabel = g.confirmed ? "用户已确认" : g.installed ? "已检测到" : "待安装";
   pill($("miniAg"), glabel, g.confirmed ? "good" : "");
   pill($("agStatus"), glabel, g.confirmed ? "good" : "");
-  $("codexDetail").textContent = a.error
-    ? friendly(a.error)
-    : a.job === "install"
-      ? "正在下载并校验 OpenAI 官方安装包，约 200 MB。"
-      : a.job === "login"
-        ? "请在官方授权页登录。完成后，连接状态会自动更新。"
-        : checking
-          ? "正在读取官方客户端状态。"
-          : signed
-            ? "已通过 ChatGPT 登录。" +
-              (a.eligible
-                ? "个人套餐 " + a.plan + "。"
-                : "套餐信息待确认，仓库自动执行需通过个人订阅检查。")
-            : !a.installed
-              ? "首次使用需安装官方 Codex，约 200 MB。安装在当前用户目录。"
-              : a.auth === "apiKey"
-                ? "当前 Codex 使用 API 认证，连接工作台请使用 ChatGPT 登录。"
-                : a.status === "signed_out"
-                  ? "使用原生 Codex 授权，将在默认浏览器中打开 ChatGPT 登录页。"
-                  : friendly(a.status, "请检查 Codex 后重新连接。");
-  $("codexConnect").textContent = !a.installed
-    ? "安装官方 Codex"
+  $("codexDetail").textContent = a.error ? friendly(a.error, detail) : detail;
+  const canInstall = !checkedAccount && !a.job;
+  $("codexConnect").hidden = Boolean(a.job);
+  $("codexConnect").textContent = canInstall
+    ? "下载独立 Codex（约 200 MB）"
     : signed
-      ? "重新登录 ChatGPT"
+      ? "使用当前账号"
       : "使用 ChatGPT 登录";
-  $("codexConnect").disabled = Boolean(a.job);
+  $("codexConnect").className = canInstall ? "secondary" : "primary";
+  $("switchCodex").hidden = !signed || Boolean(a.job);
   $("refresh").disabled = Boolean(a.job);
-  $("cancelLogin").hidden = a.job !== "login";
+  $("stopAccount").hidden = !installing && a.job !== "login";
+  $("stopAccount").disabled = Boolean(a.stopping);
+  $("stopAccount").textContent = installing ? "停止下载" : "取消登录";
   $("authLink").hidden = !a.url;
   if (a.url) $("authLink").href = a.url;
   else $("authLink").removeAttribute("href");
@@ -700,9 +710,18 @@ $("prompt").onkeydown = (e) => {
   }
 };
 bind("codexConnect", () =>
-  act(() => api(snapshot.accounts.codex.installed ? "codex/login" : "codex/install")),
+  act(() => {
+    const a = snapshot.accounts.codex;
+    if (a.auth === "chatgpt") return setView("home");
+    return api(a.handshake ? "codex/login" : "codex/install");
+  }),
 );
-bind("cancelLogin", () => act(() => api("codex/cancel-login")));
+bind("switchCodex", () => act(() => api("codex/login")));
+bind("stopAccount", () =>
+  act(() =>
+    api(snapshot.accounts.codex.job === "install" ? "codex/cancel-install" : "codex/cancel-login"),
+  ),
+);
 bind("refresh", () => act(() => api("accounts/refresh")));
 bind("agConnect", () => act(() => api("antigravity/open")));
 bind("agConfirm", () => act(() => api("antigravity/confirm")));
