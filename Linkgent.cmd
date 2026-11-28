@@ -26,16 +26,19 @@ set "LG_RUNTIME=%LOCALAPPDATA%\Linkgent\runtime"
 set "LG_UV=%LG_RUNTIME%\uv-0.13.10-%LG_TARGET%.exe"
 if not exist "%LG_RUNTIME%" mkdir "%LG_RUNTIME%"
 if exist "%LG_UV%" goto managed
-echo Preparing Linkgent's private Python runtime (first launch only)...
+echo Preparing Linkgent's private Python runtime (first launch only)... 1>&2
 powershell.exe -NoLogo -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $d=Join-Path $env:LG_RUNTIME ([Guid]::NewGuid().ToString()); New-Item -ItemType Directory $d | Out-Null; try { $z=Join-Path $d 'uv.zip'; Invoke-WebRequest -UseBasicParsing ('https://github.com/astral-sh/uv/releases/download/0.13.10/uv-'+$env:LG_TARGET+'.zip') -OutFile $z; if ((Get-FileHash -Algorithm SHA256 $z).Hash -ne $env:LG_UV_HASH) {throw 'Runtime checksum mismatch'}; Expand-Archive -LiteralPath $z -DestinationPath $d; $u=Get-ChildItem $d -Recurse -Filter uv.exe | Select-Object -First 1; Move-Item -LiteralPath $u.FullName -Destination $env:LG_UV } finally {Remove-Item -LiteralPath $d -Recurse -Force}"
 if errorlevel 1 goto failed
 :managed
 set "UV_PYTHON_INSTALL_DIR=%LG_RUNTIME%\python"
 set "UV_CACHE_DIR=%LG_RUNTIME%\cache"
 set "UV_NO_CONFIG=1"
+set "LG_PYTHON="
+call :find_managed
+if defined LG_PYTHON goto run_python
 "%LG_UV%" python install --no-bin --no-registry 3.12
 if errorlevel 1 goto failed
-for /f "delims=" %%P in ('""%LG_UV%" python find --managed-python 3.12"') do set "LG_PYTHON=%%P"
+call :find_managed
 if not defined LG_PYTHON goto failed
 :run_python
 "%LG_PYTHON%" -I "%LG_ROOT%linkgent\entry.py" studio %*
@@ -44,6 +47,9 @@ exit /b 0
 :run_py
 py -3 -I "%LG_ROOT%linkgent\entry.py" studio %*
 if errorlevel 1 goto failed
+exit /b 0
+:find_managed
+for /f "usebackq delims=" %%P in (`""%LG_UV%" python find --managed-python 3.12 2^>nul"`) do set "LG_PYTHON=%%P"
 exit /b 0
 :failed
 echo Could not start Linkgent. Check the message above or install Python 3.11+ and reopen.

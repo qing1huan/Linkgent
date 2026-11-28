@@ -1,5 +1,6 @@
 """Smoke-test a checkout's native launcher and packaged UI using an isolated data directory."""
 
+import argparse
 import json
 import os
 import socket
@@ -14,9 +15,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def smoke():
+def smoke(private_python=False):
     with tempfile.TemporaryDirectory(prefix="Linkgent smoke ") as temp:
         env = dict(os.environ, LINKGENT_DATA=str(Path(temp) / "private data"))
+        if private_python:
+            if os.name != "nt":
+                raise ValueError("The private-Python smoke option exercises Windows bootstrap")
+            system = Path(os.environ["SystemRoot"]) / "System32"
+            env.update(
+                PATH=os.pathsep.join(map(str, [system, system / "WindowsPowerShell" / "v1.0"])),
+                LOCALAPPDATA=str(Path(temp) / "local app data"),
+            )
         launcher = (
             ["cmd.exe", "/d", "/c", "Linkgent.cmd"]
             if os.name == "nt"
@@ -30,12 +39,16 @@ def smoke():
                 cwd=ROOT,
                 capture_output=True,
                 timeout=180,
-                check=True,
             )
+            if result.returncode:
+                raise RuntimeError("Launcher failed: " + result.stderr.decode(errors="replace")[-1500:])
             return json.loads(result.stdout)["result"]["url"]
 
         url = launch()
         try:
+            if private_python:
+                runtime = Path(env["LOCALAPPDATA"]) / "Linkgent/runtime/python"
+                assert any(runtime.rglob("python.exe")), "Private Python was not installed"
             assert launch() == url, "Reopening should reuse the same local workspace"
             target = urllib.parse.urlsplit(url)
             assert target.hostname == "127.0.0.1"
@@ -84,4 +97,8 @@ def smoke():
 
 
 if __name__ == "__main__":
-    smoke()
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--private-python", action="store_true", help="Exercise the Windows runtime bootstrap"
+    )
+    smoke(parser.parse_args().private_python)
