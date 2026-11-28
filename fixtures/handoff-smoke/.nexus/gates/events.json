@@ -1,0 +1,11 @@
+{
+  "kind": "sqlite-query",
+  "source": "src/events.sql",
+  "timeout": 10,
+  "setup": ["CREATE TABLE events(seq INTEGER NOT NULL)", "INSERT INTO events VALUES (3),(1),(2)"],
+  "cases": [
+    {"name": "resume_after_cursor", "args": [2], "rows": [[3]]},
+    {"name": "ordered_replay", "args": [0], "rows": [[1],[2],[3]]},
+    {"name": "end_of_stream", "args": [3], "rows": []}
+  ]
+}
