@@ -27,7 +27,7 @@ set "LG_UV=%LG_RUNTIME%\uv-0.13.10-%LG_TARGET%.exe"
 if not exist "%LG_RUNTIME%" mkdir "%LG_RUNTIME%"
 if exist "%LG_UV%" goto managed
 echo Preparing Linkgent's private Python runtime (first launch only)... 1>&2
-powershell.exe -NoLogo -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $d=Join-Path $env:LG_RUNTIME ([Guid]::NewGuid().ToString()); New-Item -ItemType Directory $d | Out-Null; try { $z=Join-Path $d 'uv.zip'; Invoke-WebRequest -UseBasicParsing ('https://github.com/astral-sh/uv/releases/download/0.13.10/uv-'+$env:LG_TARGET+'.zip') -OutFile $z; if ((Get-FileHash -Algorithm SHA256 $z).Hash -ne $env:LG_UV_HASH) {throw 'Runtime checksum mismatch'}; Expand-Archive -LiteralPath $z -DestinationPath $d; $u=Get-ChildItem $d -Recurse -Filter uv.exe | Select-Object -First 1; Move-Item -LiteralPath $u.FullName -Destination $env:LG_UV } finally {Remove-Item -LiteralPath $d -Recurse -Force}"
+powershell.exe -NoLogo -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $d=Join-Path $env:LG_RUNTIME ([Guid]::NewGuid().ToString()); New-Item -ItemType Directory $d | Out-Null; try { $z=Join-Path $d 'uv.zip'; Invoke-WebRequest -UseBasicParsing ('https://github.com/astral-sh/uv/releases/download/0.13.10/uv-'+$env:LG_TARGET+'.zip') -OutFile $z; $hash=[Security.Cryptography.SHA256]::Create(); $file=[IO.File]::OpenRead($z); try { $digest=[BitConverter]::ToString($hash.ComputeHash($file)).Replace('-','') } finally { $file.Dispose(); $hash.Dispose() }; if ($digest -ne $env:LG_UV_HASH) {throw 'Runtime checksum mismatch'}; Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::ExtractToDirectory($z,$d); $u=Get-ChildItem $d -Recurse -Filter uv.exe | Select-Object -First 1; Move-Item -LiteralPath $u.FullName -Destination $env:LG_UV } finally {Remove-Item -LiteralPath $d -Recurse -Force}"
 if errorlevel 1 goto failed
 :managed
 set "UV_PYTHON_INSTALL_DIR=%LG_RUNTIME%\python"
@@ -49,7 +49,10 @@ py -3 -I "%LG_ROOT%linkgent\entry.py" studio %*
 if errorlevel 1 goto failed
 exit /b 0
 :find_managed
-for /f "usebackq delims=" %%P in (`""%LG_UV%" python find --managed-python 3.12 2^>nul"`) do set "LG_PYTHON=%%P"
+set "LG_LOOKUP=%LG_RUNTIME%\find-%RANDOM%-%RANDOM%.tmp"
+"%LG_UV%" python find --managed-python 3.12 > "%LG_LOOKUP%" 2>nul
+if not errorlevel 1 set /p "LG_PYTHON="<"%LG_LOOKUP%"
+del /q "%LG_LOOKUP%" >nul 2>nul
 exit /b 0
 :failed
 echo Could not start Linkgent. Check the message above or install Python 3.11+ and reopen.

@@ -25,3 +25,5 @@ jobs:
         run: python tests/smoke_launcher.py --private-python
       - name: Exercise the local workbench and provider fixtures
         run: python -m unittest tests.test_studio -v
+      - name: Verify the official Codex install and login handshake
+        run: python tests/native_login_smoke.py
