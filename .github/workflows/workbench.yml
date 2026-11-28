@@ -1,0 +1,27 @@
+name: Local workbench
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  launch:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Open and reopen the native launcher
+        run: python tests/smoke_launcher.py
+      - name: Bootstrap Windows without Python on PATH
+        if: runner.os == 'Windows'
+        run: python tests/smoke_launcher.py --private-python
+      - name: Exercise the local workbench and provider fixtures
+        run: python -m unittest tests.test_studio -v
