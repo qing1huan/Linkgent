@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def smoke(private_python=False):
-    with tempfile.TemporaryDirectory(prefix="Linkgent smoke ") as temp:
+    with tempfile.TemporaryDirectory(prefix="Linkgent 本地 smoke ") as temp:
         env = dict(os.environ, LINKGENT_DATA=str(Path(temp) / "private data"))
         if private_python:
             if os.name != "nt":

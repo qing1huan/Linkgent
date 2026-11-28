@@ -33,13 +33,14 @@ if errorlevel 1 goto failed
 set "UV_PYTHON_INSTALL_DIR=%LG_RUNTIME%\python"
 set "UV_CACHE_DIR=%LG_RUNTIME%\cache"
 set "UV_NO_CONFIG=1"
-set "LG_PYTHON="
-call :find_managed
-if defined LG_PYTHON goto run_python
+"%LG_UV%" python find --managed-python 3.12 >nul 2>nul
+if not errorlevel 1 goto run_managed
 "%LG_UV%" python install --no-bin --no-registry 3.12
 if errorlevel 1 goto failed
-call :find_managed
-if not defined LG_PYTHON goto failed
+:run_managed
+"%LG_UV%" run --offline --no-project --no-sync --managed-python --python 3.12 -- python -I "%LG_ROOT%linkgent\entry.py" studio %*
+if errorlevel 1 goto failed
+exit /b 0
 :run_python
 "%LG_PYTHON%" -I "%LG_ROOT%linkgent\entry.py" studio %*
 if errorlevel 1 goto failed
@@ -47,12 +48,6 @@ exit /b 0
 :run_py
 py -3 -I "%LG_ROOT%linkgent\entry.py" studio %*
 if errorlevel 1 goto failed
-exit /b 0
-:find_managed
-set "LG_LOOKUP=%LG_RUNTIME%\find-%RANDOM%-%RANDOM%.tmp"
-"%LG_UV%" python find --managed-python 3.12 > "%LG_LOOKUP%" 2>nul
-if not errorlevel 1 set /p "LG_PYTHON="<"%LG_LOOKUP%"
-del /q "%LG_LOOKUP%" >nul 2>nul
 exit /b 0
 :failed
 echo Could not start Linkgent. Check the message above or install Python 3.11+ and reopen.
